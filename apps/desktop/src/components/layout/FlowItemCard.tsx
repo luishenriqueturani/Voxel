@@ -1,10 +1,10 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  clampItemCount,
   type FlowItem,
   type FlowOverrides,
   type MeshMode,
-  clampItemCount,
   meshForOutput,
   needsAllConfirmation,
   outputOf,
@@ -13,6 +13,7 @@ import {
 import { extraNegative } from "../../lib/templatePrompt";
 import type { PromptTemplate } from "../../native/templates";
 import { Button } from "../ui/button";
+import { Select } from "../ui/select";
 import { ASPECTS, type AspectRatio, frameSize } from "./PromptPanel";
 import { PromptTemplateSelect } from "./PromptTemplateSelect";
 
@@ -31,9 +32,15 @@ type FlowItemCardProps = {
 };
 
 const fieldClass =
-  "w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
+  "w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-transparent dark:text-zinc-100";
 
 const HORIZONTAL = new Set(["4:3", "3:2", "16:9", "21:9"]);
+
+const RESOLUTION_OPTIONS = [
+  { value: "512", label: "512" },
+  { value: "768", label: "768" },
+  { value: "1024", label: "1024" },
+];
 
 export function FlowItemCard({
   item,
@@ -232,44 +239,29 @@ function ImageFields({
         onChange={(model2d) => onOverrides({ ...overrides, model2d })}
       />
       <Field label={t("panel.resolution")}>
-        <select
+        <Select
           aria-label={t("panel.resolution")}
-          className={fieldClass}
           value={String(resolved.resolution)}
-          onChange={(event) =>
-            onOverrides({ ...overrides, resolution: Number(event.target.value) })
-          }
-        >
-          <option value="512">512</option>
-          <option value="768">768</option>
-          <option value="1024">1024</option>
-        </select>
+          options={RESOLUTION_OPTIONS}
+          onChange={(resolution) => onOverrides({ ...overrides, resolution: Number(resolution) })}
+        />
       </Field>
       <Field label={t("panel.aspect")}>
-        <select
+        <Select
           aria-label={t("panel.aspect")}
-          className={fieldClass}
           value={resolved.aspect}
-          onChange={(event) => onOverrides({ ...overrides, aspect: event.target.value })}
-        >
-          <option value="1:1">1:1</option>
-          <optgroup label={t("panel.aspectHorizontal")}>
-            {ASPECTS.filter((aspect) => HORIZONTAL.has(aspect)).map((aspect) => (
-              <option key={aspect} value={aspect}>
-                {aspect}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label={t("panel.aspectVertical")}>
-            {ASPECTS.filter((aspect) => !HORIZONTAL.has(aspect) && aspect !== "1:1").map(
-              (aspect) => (
-                <option key={aspect} value={aspect}>
-                  {aspect}
-                </option>
-              ),
-            )}
-          </optgroup>
-        </select>
+          options={ASPECTS.map((aspect) => ({
+            value: aspect,
+            label: aspect,
+            group:
+              aspect === "1:1"
+                ? undefined
+                : HORIZONTAL.has(aspect)
+                  ? t("panel.aspectHorizontal")
+                  : t("panel.aspectVertical"),
+          }))}
+          onChange={(aspect) => onOverrides({ ...overrides, aspect })}
+        />
         <span className="text-xs text-zinc-500">
           {t("panel.size", { width: size.width, height: size.height })}
         </span>
@@ -364,23 +356,17 @@ function ModelSelect({
   const { t } = useTranslation();
   return (
     <Field label={label}>
-      <select
+      <Select
         aria-label={label}
-        className={fieldClass}
         disabled={models.length === 0}
         value={models.some((model) => model.id === value) ? value : ""}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {models.length === 0 ? (
-          <option value="">{t("panel.noModel")}</option>
-        ) : (
-          models.map((model) => (
-            <option key={model.id} value={model.id}>
-              {model.name}
-            </option>
-          ))
-        )}
-      </select>
+        options={
+          models.length === 0
+            ? [{ value: "", label: t("panel.noModel") }]
+            : models.map((model) => ({ value: model.id, label: model.name }))
+        }
+        onChange={onChange}
+      />
     </Field>
   );
 }

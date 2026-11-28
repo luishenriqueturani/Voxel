@@ -14,6 +14,11 @@ const params: GenerationParams = {
   count: 1,
 };
 
+async function pickAspect(user: ReturnType<typeof userEvent.setup>, value: string) {
+  await user.click(screen.getByRole("combobox", { name: "Proporção" }));
+  await user.click(screen.getByRole("option", { name: value }));
+}
+
 function renderPanel(onParamsChange = vi.fn()) {
   render(
     <PromptPanel
@@ -52,6 +57,15 @@ describe("frameSize", () => {
 });
 
 describe("PromptPanel", () => {
+  it("coloca o tipo de saída antes do modelo", () => {
+    renderPanel();
+    const output = screen.getByRole("group", { name: "Saída" });
+    const model = screen.getByRole("combobox", { name: "Modelo" });
+    expect(output.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Nova imagem" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Variar" })).not.toBeInTheDocument();
+  });
+
   it("mantém o prompt e gerar fora da rolagem dos recentes", () => {
     renderPanel();
     const generate = screen.getByRole("button", { name: "Gerar" });
@@ -76,22 +90,10 @@ describe("PromptPanel", () => {
     const user = userEvent.setup();
     const onParamsChange = renderPanel();
     await user.click(screen.getByRole("button", { name: "Configurações do modelo" }));
-
-    const wide = screen.getByRole("option", { name: "16:9" });
-    const tall = screen.getByRole("option", { name: "9:16" });
-    expect(wide.parentElement).toHaveAttribute("label", "Horizontal");
-    expect(tall.parentElement).toHaveAttribute("label", "Vertical");
-    expect(screen.getByRole("option", { name: "3:2" }).parentElement).toHaveAttribute(
-      "label",
-      "Horizontal",
-    );
-    expect(screen.getByRole("option", { name: "2:3" }).parentElement).toHaveAttribute(
-      "label",
-      "Vertical",
-    );
-    expect(screen.getByRole("option", { name: "1:1" }).parentElement?.tagName).toBe("SELECT");
-
-    await user.selectOptions(screen.getByRole("combobox", { name: "Proporção" }), "16:9");
+    await user.click(screen.getByRole("combobox", { name: "Proporção" }));
+    expect(screen.getByText("Horizontal")).toBeInTheDocument();
+    expect(screen.getByText("Vertical")).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "16:9" }));
     expect(onParamsChange).toHaveBeenCalledWith(
       expect.objectContaining({ aspect: "16:9", width: 1024, height: 576 }),
     );
@@ -102,24 +104,23 @@ describe("PromptPanel", () => {
     expect(stepsTip).toHaveClass("visible");
     expect(stepsTip).not.toHaveClass("invisible");
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Proporção" }), "9:16");
+    await pickAspect(user, "9:16");
     expect(onParamsChange).toHaveBeenCalledWith(
       expect.objectContaining({ aspect: "9:16", width: 576, height: 1024 }),
     );
-
-    await user.selectOptions(screen.getByRole("combobox", { name: "Proporção" }), "3:2");
+    await pickAspect(user, "3:2");
     expect(onParamsChange).toHaveBeenCalledWith(
       expect.objectContaining({ aspect: "3:2", width: 1024, height: 704 }),
     );
-    await user.selectOptions(screen.getByRole("combobox", { name: "Proporção" }), "2:3");
+    await pickAspect(user, "2:3");
     expect(onParamsChange).toHaveBeenCalledWith(
       expect.objectContaining({ aspect: "2:3", width: 704, height: 1024 }),
     );
-    await user.selectOptions(screen.getByRole("combobox", { name: "Proporção" }), "21:9");
+    await pickAspect(user, "21:9");
     expect(onParamsChange).toHaveBeenCalledWith(
       expect.objectContaining({ aspect: "21:9", width: 1024, height: 448 }),
     );
-    await user.selectOptions(screen.getByRole("combobox", { name: "Proporção" }), "9:21");
+    await pickAspect(user, "9:21");
     expect(onParamsChange).toHaveBeenCalledWith(
       expect.objectContaining({ aspect: "9:21", width: 448, height: 1024 }),
     );
@@ -251,8 +252,10 @@ describe("PromptPanel", () => {
     };
     const { rerender } = render(<PromptPanel {...props} outputMode="2d" />);
     expect(screen.queryByRole("radio", { name: "Texto" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Nova imagem" })).toBeInTheDocument();
 
     rerender(<PromptPanel {...props} outputMode="3d" meshOrigin="text" />);
+    expect(screen.queryByRole("radio", { name: "Nova imagem" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Texto" })).toBeChecked();
     expect(
       screen.getByText("O texto gera as imagens. A malha espera a seleção."),
@@ -266,5 +269,29 @@ describe("PromptPanel", () => {
 
     rerender(<PromptPanel {...props} outputMode="3d" meshOrigin="images" hasMeshViews />);
     expect(screen.getByRole("button", { name: "Escolher vistas" })).toBeEnabled();
+  });
+
+  it("não bloqueia o 3D pela edição 2D", () => {
+    render(
+      <PromptPanel
+        prompt=""
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        models={[]}
+        modelId=""
+        onModelChange={vi.fn()}
+        params={params}
+        onParamsChange={vi.fn()}
+        outputMode="3d"
+        onOutputModeChange={vi.fn()}
+        generating={false}
+        onGenerate={vi.fn()}
+        editMode="inpaint"
+        hasSource={false}
+        hasMask={false}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Gerar" })).toBeEnabled();
   });
 });

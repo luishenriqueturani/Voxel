@@ -46,7 +46,7 @@ export function StatusBar({ status, environment, onOpenSettings, onOpenQueue }: 
   const backend = imageBackendName(status?.backend, t, unknown);
 
   return (
-    <footer className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-200 px-3 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+    <footer className="relative z-10 flex min-h-8 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-200 bg-zinc-50 px-3 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
       <span>
         {t("status.gpu")}: {gpu}
       </span>

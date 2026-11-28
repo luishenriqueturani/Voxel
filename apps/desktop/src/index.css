@@ -2,24 +2,66 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-zinc-50: #f7fcff;
+  --color-zinc-100: #e8eef4;
+  --color-zinc-200: #c5d4e3;
+  --color-zinc-300: #8aa3bb;
+  --color-zinc-400: #4d7190;
+  --color-zinc-500: #3a5a78;
+  --color-zinc-600: #1f364e;
+  --color-zinc-700: #213951;
+  --color-zinc-800: #16192a;
+  --color-zinc-900: #121421;
+  --color-zinc-950: #0c0e16;
+  --color-navy-50: #f7fcff;
+  --color-navy-100: #e8eef4;
+  --color-navy-200: #c5d4e3;
+  --color-navy-300: #8aa3bb;
+  --color-navy-400: #4d7190;
+  --color-navy-500: #3a5a78;
+  --color-navy-600: #1f364e;
+  --color-navy-700: #213951;
+  --color-navy-800: #16192a;
+  --color-navy-900: #121421;
+  --color-navy-950: #0c0e16;
+  --color-mist: #f7fcff;
+}
+
 html,
 body,
 #root {
   height: 100%;
-}
-
-body {
   margin: 0;
+  overflow: hidden;
+  background: var(--color-zinc-50);
+  color: var(--color-zinc-900);
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 
+html.dark,
+html.dark body,
+html.dark #root {
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-100);
+}
+
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234d7190' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 0.95rem;
+  padding-right: 1.85rem;
+}
+
 .transparency-grid {
-  background-color: #e4e4e7;
+  background-color: #e8eef4;
   background-image:
-    linear-gradient(45deg, #a1a1aa 25%, transparent 25%),
-    linear-gradient(-45deg, #a1a1aa 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #a1a1aa 75%),
-    linear-gradient(-45deg, transparent 75%, #a1a1aa 75%);
+    linear-gradient(45deg, #8aa3bb 25%, transparent 25%),
+    linear-gradient(-45deg, #8aa3bb 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #8aa3bb 75%),
+    linear-gradient(-45deg, transparent 75%, #8aa3bb 75%);
   background-size: 16px 16px;
   background-position:
     0 0,

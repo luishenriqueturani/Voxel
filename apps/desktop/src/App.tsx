@@ -13,13 +13,13 @@ import { useAppMenu } from "./hooks/useAppMenu";
 import { useErrorNotice } from "./hooks/useErrorNotice";
 import { useGenerateShortcut } from "./hooks/useGenerateShortcut";
 import { type Frame, useGenerationRequest } from "./hooks/useGenerationRequest";
-import { usePromptTemplates } from "./hooks/usePromptTemplates";
 import { useImageEdit } from "./hooks/useImageEdit";
 import { useMeshDrop } from "./hooks/useMeshDrop";
+import { usePanelModels } from "./hooks/usePanelModels";
+import { usePromptTemplates } from "./hooks/usePromptTemplates";
 import { usePythonEnvironment } from "./hooks/usePythonEnvironment";
 import { blankEdit } from "./lib/edit";
 import { type FlowMenuCommand, IDLE_FLOW_COMMAND } from "./lib/flow";
-import { selectableModels } from "./lib/modelChoice";
 import { applyTheme, LANGUAGE_KEY, resolveTheme, type Theme } from "./lib/preferences";
 import { mergeStep, prefersDark, SUMMARY_KEYS } from "./lib/shell";
 import { loadImageBackend, restoreImageBackend, saveImageBackend } from "./native/backend";
@@ -33,7 +33,7 @@ import {
   loadGenerationDefaults,
   saveGeneratedImage,
 } from "./native/generation";
-import { companionObj, isMeshItem, type GalleryItem } from "./native/history";
+import { companionObj, type GalleryItem, isMeshItem } from "./native/history";
 import { type ListedModel, loadModels } from "./native/models";
 import { loadPowerNotice } from "./native/power";
 import { loadStoredSettings, saveStoredSettings } from "./native/settings";
@@ -85,7 +85,6 @@ export default function App() {
   const [generating, setGenerating] = useState(false);
   const generatingRef = useRef(false);
   const editRef = useRef(blankEdit);
-  const [modelId, setModelId] = useState("sd15");
   const [slides, setSlides] = useState<GalleryImage[]>([]);
   const [slideIndex, setSlideIndex] = useState(0);
   const [machine, setMachine] = useState<MachineStatus | null>(null);
@@ -174,6 +173,7 @@ export default function App() {
 
   const python = usePythonEnvironment();
   const promptTemplates = usePromptTemplates(prompt, negativePrompt, view);
+  const panel = usePanelModels(library, t("panel.unknownArchitecture"), outputMode);
   const {
     request: requestGeneration,
     sendImage,
@@ -204,7 +204,8 @@ export default function App() {
     params,
     prompt: promptTemplates.composed.prompt,
     negativePrompt: promptTemplates.composed.negative,
-    modelId,
+    modelId: panel.imageModelId,
+    meshModelId: panel.meshModelId,
     imageBackend,
     reportFailure,
     outputMode,
@@ -396,7 +397,6 @@ export default function App() {
     setView("settings");
   }
 
-  const imageModels = selectableModels(library, t("panel.unknownArchitecture"));
   const selected = slides[slideIndex] ?? null;
   const shown = generating && frame?.preview ? imageSrc(frame.preview) : (selected?.src ?? null);
   useAppMenu({
@@ -429,7 +429,7 @@ export default function App() {
 
   return (
     <DownloadProvider onLibrary={setLibrary} onError={reportFailure}>
-      <div className="flex h-full flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
         {powerGpu !== null ? (
           <PowerNotice gpu={powerGpu} onDismiss={() => setPowerGpu(null)} />
         ) : null}
@@ -454,9 +454,9 @@ export default function App() {
             templates={promptTemplates.templates}
             templateId={promptTemplates.templateId}
             onTemplateChange={promptTemplates.setTemplateId}
-            models={imageModels}
-            modelId={modelId}
-            onModelChange={setModelId}
+            models={panel.models}
+            modelId={panel.modelId}
+            onModelChange={panel.onModelChange}
             params={params}
             onParamsChange={setParams}
             imageBackend={imageBackend}

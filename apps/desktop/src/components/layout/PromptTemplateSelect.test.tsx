@@ -25,7 +25,8 @@ describe("PromptTemplateSelect", () => {
       />,
     );
     expect(screen.getByText("ferreiro, T-pose")).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Template" }), "");
+    await user.click(screen.getByRole("combobox", { name: "Template" }));
+    await user.click(screen.getByRole("option", { name: "Nenhum template" }));
     expect(onChange).toHaveBeenCalledWith("");
   });
 });

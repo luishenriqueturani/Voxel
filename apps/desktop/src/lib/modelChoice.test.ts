@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectableMeshModels, selectableModels } from "./modelChoice";
+import { preferredModelId, selectableMeshModels, selectableModels } from "./modelChoice";
 
 describe("seletor de modelos", () => {
   it("mostra o instalado mesmo sem arquitetura e deixa malha e fundo de fora", () => {
@@ -75,5 +75,11 @@ describe("seletor de modelos", () => {
         },
       ]),
     ).toEqual([{ id: "triposr", name: "TripoSR" }]);
+  });
+
+  it("mantém o modelo se ele ainda está na lista", () => {
+    expect(preferredModelId("triposr", [{ id: "sf3d" }, { id: "triposr" }])).toBe("triposr");
+    expect(preferredModelId("sd15", [{ id: "triposr" }])).toBe("triposr");
+    expect(preferredModelId("sd15", [])).toBe("sd15");
   });
 });

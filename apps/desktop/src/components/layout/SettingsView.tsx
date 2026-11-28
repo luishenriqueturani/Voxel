@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { queuedDownloadIds, useDownloadQueue } from "../../downloads/DownloadProvider";
 import type { Theme } from "../../lib/preferences";
@@ -79,6 +80,7 @@ export function SettingsView({
       >
         <div className="shrink-0 border-b border-zinc-200 p-3 dark:border-zinc-800">
           <Button variant="ghost" className="w-full justify-start" onClick={onBack}>
+            <ChevronLeft aria-hidden="true" size={16} />
             {t("settings.back")}
           </Button>
         </div>

@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GalleryItem } from "../../native/history";
 import { Button } from "../ui/button";
@@ -36,6 +37,7 @@ export function GalleryCompare({ left, right, onBack }: GalleryCompareProps) {
   return (
     <div className="flex w-full flex-col gap-3">
       <Button variant="ghost" className="self-start" onClick={onBack}>
+        <ChevronLeft aria-hidden="true" size={16} />
         {t("gallery.compareBack")}
       </Button>
       <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">

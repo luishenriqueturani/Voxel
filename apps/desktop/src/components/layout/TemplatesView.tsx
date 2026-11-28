@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { composeGeneration } from "../../lib/templatePrompt";
@@ -150,6 +151,7 @@ export function TemplatesView({ onBack }: TemplatesViewProps) {
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-zinc-200 p-3 dark:border-zinc-800">
         <Button variant="ghost" className="justify-start" onClick={onBack}>
+          <ChevronLeft aria-hidden="true" size={16} />
           {t("settings.back")}
         </Button>
         <Button onClick={create}>{t("templates.create")}</Button>

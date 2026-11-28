@@ -79,6 +79,7 @@ describe("StatusBar no app Tauri", () => {
     );
 
     const bar = screen.getByRole("contentinfo");
+    expect(bar).toHaveClass("bg-zinc-50", "dark:bg-zinc-950", "shrink-0");
     expect(bar).toHaveTextContent("GPU: RX 7600");
     expect(bar).toHaveTextContent("Imagem: Vulkan");
     expect(bar).toHaveTextContent("VRAM: 1.0/8.0 GiB");

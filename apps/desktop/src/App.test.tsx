@@ -15,6 +15,33 @@ vi.mock("./native/menu", () => ({
   }),
 }));
 
+vi.mock("./native/models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./native/models")>();
+  function listed(id: string, name: string, kind: string) {
+    return {
+      id,
+      name,
+      license: "",
+      bytes: 1,
+      filename: `${id}.bin`,
+      installed: true,
+      catalog: true,
+      compatibility: "compatible" as const,
+      reason: null,
+      architecture: null,
+      kind,
+      path: `/${id}`,
+    };
+  }
+  return {
+    ...actual,
+    loadModels: vi.fn(async () => [
+      listed("sd15", "Stable Diffusion 1.5", "image"),
+      listed("triposr", "TripoSR", "mesh"),
+    ]),
+  };
+});
+
 describe("App", () => {
   it("mostra o painel, a área principal e a barra de estado", () => {
     render(<App />);
@@ -22,7 +49,10 @@ describe("App", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Voxel" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveFocus();
     expect(screen.getByRole("main", { name: "Área principal" })).toBeInTheDocument();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("GPU: —");
+    const bar = screen.getByRole("contentinfo");
+    expect(bar).toHaveTextContent("GPU: —");
+    expect(bar).toHaveClass("shrink-0", "bg-zinc-50");
+    expect(bar.parentElement).toHaveClass("overflow-hidden");
     expect(screen.getByText("Nenhum prompt recente")).toBeInTheDocument();
   });
 
@@ -59,6 +89,22 @@ describe("App", () => {
     expect(threeD).toBeChecked();
     await user.click(screen.getByRole("radio", { name: "2D" }));
     expect(screen.getByRole("radio", { name: "2D" })).toBeChecked();
+  });
+
+  it("lista malhas no seletor quando a saída é 3D", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "Modelo" })).toHaveTextContent(
+        "Stable Diffusion 1.5",
+      );
+    });
+    await user.click(screen.getByRole("radio", { name: "3D" }));
+    expect(screen.getByRole("combobox", { name: "Modelo" })).toHaveTextContent("TripoSR");
+    await user.click(screen.getByRole("radio", { name: "2D" }));
+    expect(screen.getByRole("combobox", { name: "Modelo" })).toHaveTextContent(
+      "Stable Diffusion 1.5",
+    );
   });
 
   it("reage aos itens do menu que já têm função", async () => {

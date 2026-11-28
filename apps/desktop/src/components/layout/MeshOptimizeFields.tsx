@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { Select } from "../ui/select";
 import type { GenerationParams } from "./PromptPanel";
 
 export const TEXTURE_SIZES = [512, 1024, 2048] as const;
 
 const fieldClass =
-  "w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
+  "w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-transparent dark:text-zinc-100";
 
 type MeshOptimizeFieldsProps = {
   params: GenerationParams;
@@ -46,20 +47,18 @@ export function MeshOptimizeFields({ params, onChange }: MeshOptimizeFieldsProps
             />
             <span className="text-zinc-500">{t("panel.trianglesHint")}</span>
           </label>
-          <label className="flex flex-col gap-1">
+          <span className="flex flex-col gap-1">
             {t("panel.textureSize")}
-            <select
-              value={params.textureSize ?? 1024}
-              className={fieldClass}
-              onChange={(event) => set({ textureSize: Number(event.target.value) })}
-            >
-              {TEXTURE_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select
+              aria-label={t("panel.textureSize")}
+              value={String(params.textureSize ?? 1024)}
+              options={TEXTURE_SIZES.map((size) => ({
+                value: String(size),
+                label: String(size),
+              }))}
+              onChange={(textureSize) => set({ textureSize: Number(textureSize) })}
+            />
+          </span>
         </>
       ) : null}
     </div>

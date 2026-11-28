@@ -137,7 +137,9 @@ describe("gerenciador de modelos", () => {
     expect(searchFrame).not.toBe(downloadedColumn);
     expect(screen.getByText("qwen.gguf")).toBeInTheDocument();
     expect(screen.getByText("Disco: /tmp/voxel/models/qwen.gguf")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remover qwen.gguf" })).toBeInTheDocument();
+    const remove = screen.getByRole("button", { name: "Remover qwen.gguf" });
+    expect(remove.querySelector("svg")).not.toBeNull();
+    expect(remove).not.toHaveTextContent("Remover");
     expect(screen.queryByText("Enorme")).not.toBeInTheDocument();
   });
 

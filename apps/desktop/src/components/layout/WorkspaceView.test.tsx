@@ -96,11 +96,22 @@ function View({
 }
 
 describe("WorkspaceView", () => {
+  it("rola o painel lateral sem vazar pela barra de estado", () => {
+    render(<View shown={null} sourcePath={null} />);
+    expect(screen.getByRole("button", { name: "Gerar" }).closest("aside")).toHaveClass(
+      "overflow-y-auto",
+    );
+    expect(screen.getByRole("main", { name: "Área principal" }).parentElement).toHaveClass(
+      "overflow-hidden",
+    );
+  });
+
   it("pede intensidade para variar, o pincel para pintar e o mosaico para a textura", async () => {
     const user = userEvent.setup();
     const image = "data:image/png;base64,aaaa";
     const { rerender } = render(<View shown={null} sourcePath={null} />);
 
+    await user.click(screen.getByRole("radio", { name: "Edição" }));
     await user.click(screen.getByRole("radio", { name: "Variar" }));
     expect(screen.getByRole("slider", { name: "Intensidade" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Gerar" })).toBeDisabled();

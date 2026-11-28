@@ -74,6 +74,7 @@ type GenerationRequestOptions = {
   prompt: string;
   negativePrompt: string;
   modelId: string;
+  meshModelId?: string;
   reportFailure: (error: unknown) => void;
   outputMode: OutputMode;
   prepareEnvironment: () => Promise<void>;
@@ -174,6 +175,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
     prompt,
     negativePrompt,
     modelId,
+    meshModelId = "triposr",
     reportFailure,
     outputMode,
     prepareEnvironment,
@@ -209,6 +211,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
         views.map((view) => view.path),
         primaryPath,
         meshOptimize(params),
+        meshModelId,
       );
       if (mesh === null) {
         return;
@@ -224,7 +227,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
         references: mesh.references,
       });
     },
-    [params, setSlideIndex, setSlides],
+    [meshModelId, params, setSlideIndex, setSlides],
   );
 
   const confirmMesh = useCallback(

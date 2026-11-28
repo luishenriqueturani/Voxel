@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueueJob } from "../../hooks/useQueueJob";
@@ -28,6 +29,7 @@ export function QueueView({ onBack }: QueueViewProps) {
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
       <div>
         <Button variant="ghost" onClick={onBack}>
+          <ChevronLeft aria-hidden="true" size={16} />
           {t("settings.back")}
         </Button>
       </div>

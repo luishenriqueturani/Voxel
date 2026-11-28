@@ -18,6 +18,20 @@ describe("EditControls", () => {
       />,
     );
     expect(screen.queryByRole("slider", { name: "Intensidade" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Variar" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Edição" }));
+    expect(onModeChange).toHaveBeenCalledWith("inpaint");
+
+    rerender(
+      <EditControls
+        mode="inpaint"
+        onModeChange={onModeChange}
+        strength={0.75}
+        onStrengthChange={vi.fn()}
+        hasSource={false}
+        hasMask={false}
+      />,
+    );
     await user.click(screen.getByRole("radio", { name: "Variar" }));
     expect(onModeChange).toHaveBeenCalledWith("vary");
 
@@ -40,6 +54,7 @@ describe("EditControls", () => {
     expect(editReady("inpaint", true, false)).toBe(false);
     expect(editReady("inpaint", true, true)).toBe(true);
     expect(editReady("tile", false, false)).toBe(true);
+    expect(editReady("upscale", true, true)).toBe(false);
   });
 
   it("descreve cada modo e usa a intensidade da referência", async () => {
@@ -57,9 +72,15 @@ describe("EditControls", () => {
     };
     const { rerender } = render(<EditControls {...props} mode="new" referencePath={null} />);
 
-    expect(screen.getByRole("radio", { name: "Nova" })).toHaveAccessibleDescription(
-      /sem usar a imagem aberta/,
+    expect(screen.getByRole("radio", { name: "Nova imagem" })).toHaveAccessibleDescription(
+      /sem a imagem aberta/,
     );
+    expect(screen.getByRole("radio", { name: "Edição" })).toHaveAccessibleDescription(
+      /imagem já gerada/,
+    );
+    expect(screen.queryByRole("radio", { name: "Variar" })).not.toBeInTheDocument();
+
+    rerender(<EditControls {...props} mode="inpaint" referencePath={null} />);
     expect(screen.getByRole("radio", { name: "Variar" })).toHaveAccessibleDescription(
       /imagem atual/,
     );
@@ -69,8 +90,8 @@ describe("EditControls", () => {
     expect(screen.getByRole("radio", { name: "Textura" })).toHaveAccessibleDescription(
       /sem emenda/,
     );
-    expect(document.getElementById("edit-tip-vary")).toHaveClass("group-hover:visible");
-    expect(document.getElementById("edit-tip-vary")).toHaveClass("group-focus-within:visible");
+    expect(screen.getByRole("radio", { name: "Ampliar" })).toHaveAccessibleDescription(/resolução/);
+    expect(document.getElementById("edit-mode-vary-tip")).toHaveTextContent(/imagem atual/);
     await user.click(screen.getByRole("button", { name: "Escolher imagem" }));
     expect(onPickReference).toHaveBeenCalledOnce();
 
@@ -81,5 +102,22 @@ describe("EditControls", () => {
     await user.click(screen.getByRole("button", { name: "Tirar referência" }));
     expect(onClearReference).toHaveBeenCalledOnce();
     expect(editReady("vary", false, false, true)).toBe(true);
+  });
+
+  it("mostra ampliar sem liberar a geração", async () => {
+    const user = userEvent.setup();
+    const onModeChange = vi.fn();
+    render(
+      <EditControls
+        mode="inpaint"
+        onModeChange={onModeChange}
+        strength={0.75}
+        onStrengthChange={vi.fn()}
+        hasSource
+        hasMask
+      />,
+    );
+    await user.click(screen.getByRole("radio", { name: "Ampliar" }));
+    expect(onModeChange).toHaveBeenCalledWith("upscale");
   });
 });

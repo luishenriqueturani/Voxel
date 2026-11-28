@@ -2,8 +2,9 @@ import { useTranslation } from "react-i18next";
 import type { EditMode } from "../../lib/edit";
 import { viewName } from "../../lib/meshViews";
 import { Button } from "../ui/button";
+import { ChoiceBlock, ChoiceGroup } from "../ui/choice";
 
-const MODES: EditMode[] = ["new", "vary", "inpaint", "tile"];
+const EDIT_KINDS: EditMode[] = ["vary", "inpaint", "tile", "upscale"];
 
 function modeHint(mode: EditMode, t: (key: string) => string): string | null {
   if (mode === "vary") {
@@ -57,6 +58,7 @@ export function EditControls({
   onClearReference = ignoreReference,
 }: EditControlsProps) {
   const { t } = useTranslation();
+  const editing = mode !== "new";
   const adjusts = mode === "vary" || mode === "inpaint";
   const usesReference = referencePath !== null;
   const hint = modeHint(mode, t);
@@ -64,35 +66,51 @@ export function EditControls({
     (mode === "vary" && !hasSource && !usesReference) ||
     (mode === "inpaint" && (!hasSource || !hasMask));
 
+  function setIntent(intent: "new" | "edit") {
+    if (intent === "new") {
+      onModeChange("new");
+      return;
+    }
+    if (mode === "new") {
+      onModeChange("inpaint");
+    }
+  }
+
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm text-zinc-700 dark:text-zinc-300">{t("edit.mode")}</legend>
-      <div className="grid grid-cols-2 gap-1">
-        {MODES.map((item) => (
-          <div key={item} className="group relative">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="edit-mode"
-                value={item}
-                aria-describedby={`edit-tip-${item}`}
-                checked={mode === item}
-                onChange={() => onModeChange(item)}
-              />
-              {t(`edit.${item}`)}
-            </label>
-            <span
-              id={`edit-tip-${item}`}
-              role="tooltip"
-              className="invisible absolute top-full left-0 z-20 w-48 pt-1 text-xs group-hover:visible group-focus-within:visible"
-            >
-              <span className="block rounded-md border border-zinc-300 bg-white p-2 text-zinc-700 shadow-md dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-200">
-                {t(`edit.tip.${item}`)}
-              </span>
-            </span>
-          </div>
-        ))}
-      </div>
+    <div className="flex flex-col gap-3">
+      <ChoiceGroup legend={t("edit.mode")}>
+        <ChoiceBlock
+          name="edit-intent"
+          value="new"
+          checked={!editing}
+          label={t("edit.new")}
+          description={t("edit.tip.new")}
+          onChange={() => setIntent("new")}
+        />
+        <ChoiceBlock
+          name="edit-intent"
+          value="edit"
+          checked={editing}
+          label={t("edit.revise")}
+          description={t("edit.tip.revise")}
+          onChange={() => setIntent("edit")}
+        />
+      </ChoiceGroup>
+      {editing ? (
+        <ChoiceGroup legend={t("edit.kind")}>
+          {EDIT_KINDS.map((item) => (
+            <ChoiceBlock
+              key={item}
+              name="edit-mode"
+              value={item}
+              checked={mode === item}
+              label={t(`edit.${item}`)}
+              description={t(`edit.tip.${item}`)}
+              onChange={onModeChange}
+            />
+          ))}
+        </ChoiceGroup>
+      ) : null}
       <div className="flex flex-col gap-1 text-sm">
         <span>{t("edit.reference")}</span>
         {referencePath ? (
@@ -140,12 +158,13 @@ export function EditControls({
         <p className="text-xs text-zinc-500">{t("edit.referenceHint")}</p>
       ) : null}
       {hint !== null ? <p className="text-xs text-zinc-500">{hint}</p> : null}
+      {mode === "upscale" ? <p className="text-xs text-zinc-500">{t("edit.upscaleSoon")}</p> : null}
       {blocked ? (
         <p className="text-xs text-zinc-500">
           {hasSource ? t("edit.needMask") : t("edit.needImage")}
         </p>
       ) : null}
-    </fieldset>
+    </div>
   );
 }
 
@@ -155,6 +174,9 @@ export function editReady(
   hasMask: boolean,
   hasReference = false,
 ): boolean {
+  if (mode === "upscale") {
+    return false;
+  }
   if (mode === "vary") {
     return hasSource || hasReference;
   }

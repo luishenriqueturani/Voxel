@@ -1,6 +1,6 @@
 import type { GenerationRequest } from "../native/generation";
 
-export type EditMode = "new" | "vary" | "inpaint" | "tile";
+export type EditMode = "new" | "vary" | "inpaint" | "tile" | "upscale";
 
 export type EditPayload = {
   mode: EditMode;
@@ -20,6 +20,9 @@ export const blankEdit: EditPayload = {
 };
 
 export function canStartEdit(edit: EditPayload): boolean {
+  if (edit.mode === "upscale") {
+    return false;
+  }
   if (edit.mode === "vary") {
     return edit.sourcePath !== null || (edit.referencePath ?? null) !== null;
   }
@@ -90,6 +93,9 @@ export function generationRequest(
 }
 
 function requestImage(edit: EditPayload): { mode: EditMode; sourcePath: string | null } {
+  if (edit.mode === "upscale") {
+    return { mode: "new", sourcePath: null };
+  }
   if (edit.mode === "tile") {
     return { mode: "tile", sourcePath: null };
   }

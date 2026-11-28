@@ -28,3 +28,10 @@ export function selectableMeshModels(
     .filter((model) => model.installed && model.kind === "mesh")
     .map((model) => ({ id: model.id, name: model.name }));
 }
+
+export function preferredModelId(current: string, models: readonly { id: string }[]): string {
+  if (models.some((model) => model.id === current)) {
+    return current;
+  }
+  return models[0]?.id ?? current;
+}

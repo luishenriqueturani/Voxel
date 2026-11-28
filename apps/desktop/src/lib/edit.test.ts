@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generationRequest } from "./edit";
+import { canStartEdit, generationRequest } from "./edit";
 
 const params = { width: 512, height: 512, steps: 20, cfg: 7, count: 1 };
 
@@ -70,5 +70,23 @@ describe("generationRequest", () => {
       sourcePath: "/tmp/foto.png",
       maskPng: null,
     });
+
+    const upscale = generationRequest("gato", "", "sd15", params, 3, {
+      mode: "upscale",
+      strength: 0.75,
+      sourcePath: "/origem.png",
+      maskPng: null,
+      instruction: "",
+    });
+    expect(upscale).toMatchObject({ mode: "new", sourcePath: null });
+    expect(
+      canStartEdit({
+        mode: "upscale",
+        strength: 0.75,
+        sourcePath: "/origem.png",
+        maskPng: null,
+        instruction: "",
+      }),
+    ).toBe(false);
   });
 });

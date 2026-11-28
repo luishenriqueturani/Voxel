@@ -59,10 +59,12 @@ pub async fn mesh_from_image(
     views: Vec<String>,
     primary: String,
     optimize: Option<MeshOptimize>,
+    model_id: Option<String>,
 ) -> Result<MeshFiles, String> {
     let paths = paths.inner().clone();
+    let model = model_id.unwrap_or_else(|| MESH_MODEL.to_owned());
     tauri::async_runtime::spawn_blocking(move || {
-        from_image(&app, &paths, &views, &primary, optimize)
+        from_image(&app, &paths, &views, &primary, optimize, &model)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -74,6 +76,7 @@ pub(crate) fn from_image(
     views: &[String],
     primary: &str,
     optimize: Option<MeshOptimize>,
+    model_id: &str,
 ) -> Result<MeshFiles, String> {
     let jobs = app.state::<LiveJobs>();
     let _session = jobs.enter();
@@ -91,19 +94,23 @@ pub(crate) fn from_image(
             return Err("imagem ausente".to_owned());
         }
     }
-    let model = std::env::var("VOXEL_MESH_BACKEND").unwrap_or_else(|_| MESH_MODEL.to_owned());
+    let model = if model_id.is_empty() {
+        std::env::var("VOXEL_MESH_BACKEND").unwrap_or_else(|_| MESH_MODEL.to_owned())
+    } else {
+        model_id.to_owned()
+    };
     let inputs = views_for_model(measured_multiview_models(), &model, &ordered, &primary_path);
     let source = inputs.first().ok_or("vista principal ausente")?;
     let cutout = cut_file(app, paths, source)?;
     let preview = encode_base64(&std::fs::read(&cutout).map_err(|error| error.to_string())?);
-    let (glb, obj) = render(app, paths, &cutout)?;
+    let (glb, obj) = render(app, paths, &cutout, &model)?;
     let folder = Path::new(&glb)
         .parent()
         .ok_or("imagem ausente")?
         .to_path_buf();
     let references = copy_references(&folder, &ordered, &primary_path)?;
     let optimized = optimized_copy(Path::new(&glb), optimize)?;
-    remember_mesh(app, &glb, primary);
+    remember_mesh(app, &glb, primary, &model);
     Ok(MeshFiles {
         image_path: cutout.display().to_string(),
         glb_path: glb,
@@ -122,7 +129,7 @@ fn measured_multiview_models() -> &'static [&'static str] {
     &[]
 }
 
-fn remember_mesh(app: &AppHandle, glb: &str, source: &str) {
+fn remember_mesh(app: &AppHandle, glb: &str, source: &str, model_id: &str) {
     let Some(database) = app.try_state::<Database>() else {
         return;
     };
@@ -133,7 +140,7 @@ fn remember_mesh(app: &AppHandle, glb: &str, source: &str) {
     let record = match database.generation_by_path(source) {
         Ok(Some(mut found)) => {
             glb.clone_into(&mut found.path);
-            MESH_MODEL.clone_into(&mut found.model_id);
+            model_id.clone_into(&mut found.model_id);
             found.created_at = created_at;
             found
         }
@@ -141,7 +148,7 @@ fn remember_mesh(app: &AppHandle, glb: &str, source: &str) {
             path: glb.to_owned(),
             prompt: String::new(),
             negative_prompt: None,
-            model_id: MESH_MODEL.to_owned(),
+            model_id: model_id.to_owned(),
             backend: "python".to_owned(),
             seed: 0,
             steps: 0,
@@ -229,7 +236,12 @@ fn optimized_copy(
     )))
 }
 
-fn render(app: &AppHandle, paths: &AppPaths, cutout: &Path) -> Result<(String, String), String> {
+fn render(
+    app: &AppHandle,
+    paths: &AppPaths,
+    cutout: &Path,
+    model_id: &str,
+) -> Result<(String, String), String> {
     let jobs = app.state::<LiveJobs>();
     if jobs.stopped() {
         return Err("cancelado".to_owned());
@@ -238,14 +250,13 @@ fn render(app: &AppHandle, paths: &AppPaths, cutout: &Path) -> Result<(String, S
     if !python.is_file() {
         return Err("ambiente 3D ausente".to_owned());
     }
-    let model = installed(app, paths, MESH_MODEL, "model.ckpt")?;
+    let model = installed(app, paths, model_id, "model.ckpt")?;
     let prepared = process_env(backend_of(app, paths), current_isa().as_deref());
     let mut pairs = prepared.set;
     let sources = pythonpath(&worker_src()?, triposr_src().as_deref());
     pairs.push(("PYTHONPATH".to_owned(), sources));
     pairs.push(("PYTHONUNBUFFERED".to_owned(), "1".to_owned()));
-    let chosen = std::env::var("VOXEL_MESH_BACKEND").unwrap_or_else(|_| MESH_MODEL.to_owned());
-    pairs.push(("VOXEL_MESH_BACKEND".to_owned(), chosen));
+    pairs.push(("VOXEL_MESH_BACKEND".to_owned(), model_id.to_owned()));
     let env: Vec<(&str, &str)> = pairs
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -263,7 +274,7 @@ fn render(app: &AppHandle, paths: &AppPaths, cutout: &Path) -> Result<(String, S
     .map_err(|error| error.to_string())?;
     worker
         .load_model(&LoadModelRequest {
-            model_id: MESH_MODEL.to_owned(),
+            model_id: model_id.to_owned(),
             model_path: model.display().to_string(),
             kind: ModelKind::Mesh,
         })
@@ -277,7 +288,7 @@ fn render(app: &AppHandle, paths: &AppPaths, cutout: &Path) -> Result<(String, S
     let generated = worker.image_to_mesh(&ImageToMeshRequest {
         job_id,
         image_path: cutout.display().to_string(),
-        model_id: MESH_MODEL.to_owned(),
+        model_id: model_id.to_owned(),
         output_path: glb.display().to_string(),
     });
     let _ = worker.unload();

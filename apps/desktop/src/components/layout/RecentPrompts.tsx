@@ -146,7 +146,7 @@ export function RecentPrompts({
       : null;
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+    <section className="flex min-h-48 flex-1 flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
       <h2 className="text-sm font-medium">{t("panel.recent")}</h2>
       <input
         type="search"

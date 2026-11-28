@@ -33,6 +33,7 @@ describe("configurações de hardware", () => {
 
     const back = screen.getByRole("button", { name: "Voltar" });
     const nav = screen.getByRole("navigation", { name: "Configurações" });
+    expect(back.querySelector("svg")).not.toBeNull();
     expect(nav).toContainElement(back);
     expect(back.closest(".overflow-y-auto")).toBeNull();
     expect(screen.getByRole("button", { name: "Hardware" }).closest(".overflow-y-auto")).toBe(

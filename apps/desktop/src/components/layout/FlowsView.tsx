@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,6 +10,7 @@ import {
   type FlowMenuCommand,
   moveItem,
 } from "../../lib/flow";
+import { selectableMeshModels, selectableModels } from "../../lib/modelChoice";
 import {
   createFlow,
   deleteFlow,
@@ -19,7 +21,6 @@ import {
   pickFlowToSave,
   updateFlow,
 } from "../../native/flows";
-import { selectableMeshModels, selectableModels } from "../../lib/modelChoice";
 import type { ListedModel } from "../../native/models";
 import { enqueueFlow } from "../../native/queue";
 import { loadTemplates, type PromptTemplate } from "../../native/templates";
@@ -193,6 +194,7 @@ export function FlowsView({ onBack, command, library = [] }: FlowsViewProps) {
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-zinc-200 p-3 dark:border-zinc-800">
         <Button variant="ghost" className="justify-start" onClick={onBack}>
+          <ChevronLeft aria-hidden="true" size={16} />
           {t("settings.back")}
         </Button>
         <Button onClick={() => void create()}>{t("flows.create")}</Button>

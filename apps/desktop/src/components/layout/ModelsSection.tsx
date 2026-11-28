@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DownloadProgress, HubPackage, ListedModel, ListedReason } from "../../native/models";
@@ -200,10 +201,11 @@ function ModelList({
               {model.installed ? (
                 <Button
                   variant="ghost"
+                  className="px-2"
                   aria-label={`${t("models.remove")} ${model.name}`}
                   onClick={() => onRemove(model.filename)}
                 >
-                  {t("models.remove")}
+                  <Trash2 aria-hidden="true" size={16} />
                 </Button>
               ) : null}
             </div>

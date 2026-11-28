@@ -137,8 +137,10 @@ describe("editor de fluxos", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Prompt do item" }), "ferreiro");
     expect(screen.getByRole("textbox", { name: "Prompt do item" })).toHaveValue("ferreiro");
-    expect(screen.getByRole("combobox", { name: "Modelo" })).toHaveValue("sd15");
-    expect(screen.getByRole("combobox", { name: "Resolução" })).toHaveValue("512");
+    expect(screen.getByRole("combobox", { name: "Modelo" })).toHaveTextContent(
+      "Stable Diffusion 1.5",
+    );
+    expect(screen.getByRole("combobox", { name: "Resolução" })).toHaveTextContent("512");
     expect(screen.queryByRole("combobox", { name: "Modelo 3D" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Seed" })).not.toBeInTheDocument();
 
@@ -150,7 +152,7 @@ describe("editor de fluxos", () => {
 
     await user.click(screen.getByRole("radio", { name: "3D" }));
     expect(screen.getByRole("radio", { name: "Escolher depois" })).toBeChecked();
-    expect(screen.getByRole("combobox", { name: "Modelo 3D" })).toHaveValue("triposr");
+    expect(screen.getByRole("combobox", { name: "Modelo 3D" })).toHaveTextContent("TripoSR");
     expect(screen.queryByRole("combobox", { name: "Modelo" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Resolução" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Proporção" })).not.toBeInTheDocument();
@@ -183,7 +185,8 @@ describe("editor de fluxos", () => {
     );
 
     await user.click(screen.getByRole("radio", { name: "2D" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Resolução" }), "1024");
+    await user.click(screen.getByRole("combobox", { name: "Resolução" }));
+    await user.click(screen.getByRole("option", { name: "1024" }));
     expect(updateFlow).toHaveBeenCalledWith(
       "flow-1",
       expect.objectContaining({
@@ -246,8 +249,8 @@ describe("editor de fluxos", () => {
     render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
     await user.click(screen.getByRole("button", { name: "Criar" }));
     const article = screen.getByRole("article");
-    await within(article).findByRole("option", { name: "Personagem" });
-    await user.selectOptions(within(article).getByRole("combobox", { name: "Template" }), "tpl-1");
+    await user.click(within(article).getByRole("combobox", { name: "Template" }));
+    await user.click(screen.getByRole("option", { name: "Personagem" }));
     expect(updateFlow).toHaveBeenCalledWith(
       "flow-1",
       expect.objectContaining({

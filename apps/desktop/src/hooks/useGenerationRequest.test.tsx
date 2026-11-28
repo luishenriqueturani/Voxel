@@ -117,7 +117,12 @@ describe("useGenerationRequest", () => {
     });
 
     await waitFor(() => {
-      expect(meshFromImage).toHaveBeenCalledWith(["/tmp/frente.png"], "/tmp/frente.png", null);
+      expect(meshFromImage).toHaveBeenCalledWith(
+        ["/tmp/frente.png"],
+        "/tmp/frente.png",
+        null,
+        "triposr",
+      );
     });
     expect(noteIntent).not.toHaveBeenCalled();
     expect(result.current.meshPick).toBeNull();
@@ -159,7 +164,7 @@ describe("useGenerationRequest", () => {
 
     await waitFor(() => {
       expect(noteIntent).toHaveBeenCalledWith("send-to-3d");
-      expect(meshFromImage).toHaveBeenCalledWith(["/tmp/c.png"], "/tmp/c.png", null);
+      expect(meshFromImage).toHaveBeenCalledWith(["/tmp/c.png"], "/tmp/c.png", null, "triposr");
     });
   });
 

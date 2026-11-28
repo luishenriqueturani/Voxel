@@ -107,7 +107,14 @@ impl QueueExecutor for LiveExecutor<'_> {
             triangles: 10_000,
             texture_size: 1024,
         });
-        let files = mesh::from_image(self.app, self.paths, &[image.to_owned()], image, options)?;
+        let files = mesh::from_image(
+            self.app,
+            self.paths,
+            &[image.to_owned()],
+            image,
+            options,
+            "triposr",
+        )?;
         Ok(QueueOutput {
             path: files.glb_path,
             seed: None,

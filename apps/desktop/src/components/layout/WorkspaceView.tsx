@@ -20,6 +20,7 @@ import { inspectGeneration } from "../../native/generation";
 import type { GalleryItem, PromptEntry } from "../../native/history";
 import { pickMeshImages } from "../../native/mesh";
 import type { PromptTemplate } from "../../native/templates";
+import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/button";
 import { GalleryView } from "./GalleryView";
 import { ImageViewer } from "./ImageViewer";
@@ -243,8 +244,7 @@ export function WorkspaceView({
     [],
   );
   function startGenerate() {
-    const fromImages = outputMode === "3d" && meshOrigin === "images";
-    if (!fromImages && presetFor(modelId) === null) {
+    if (outputMode !== "3d" && presetFor(modelId) === null) {
       setPresetAsk(null);
       setPresetMode("generate");
       void inspectGeneration(modelId, "", imageBackend)
@@ -294,8 +294,11 @@ export function WorkspaceView({
         ? t("preset.detected", { family: t(`preset.families.${askedFamily}`) })
         : null;
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex min-h-0 w-80 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      <aside className="flex min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center px-3 pt-3">
+          <BrandMark size={40} withName />
+        </div>
         <div className="shrink-0 px-3 pt-3">
           <PromptTemplateSelect
             templates={templates}

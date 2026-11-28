@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ModelSuggestion, ProfileCatalog, SetupChoices, SetupStep } from "../../native/setup";
+import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/button";
 
 const EMPTY_MODELS: ModelSuggestion[] = [];
@@ -73,6 +74,7 @@ export function WelcomeView({
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-8">
       <div className="max-w-xl">
+        <BrandMark size={56} className="mb-4" />
         <h1 id="setup-title" className="text-2xl font-semibold">
           {t("setup.title")}
         </h1>
