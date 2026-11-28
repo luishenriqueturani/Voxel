@@ -66,6 +66,7 @@ fn main() {
             "enqueue_mesh_picks",
             "queue_thumbnails",
             "record_debug",
+            "diagnostic_snapshot",
         ]),
     ))
     .expect("falha no build do Tauri");

@@ -393,7 +393,7 @@ export default function App() {
   function openDiagnosis() {
     setNotice(null);
     setCopied(false);
-    setSection("hardware");
+    setSection("logs");
     setView("settings");
   }
 

@@ -130,7 +130,8 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "Recomendados" })).toBeInTheDocument();
 
     await act(() => onAction("help.diagnostics"));
-    expect(screen.getByRole("combobox", { name: "Backend de imagem" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Logs" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar relatório" })).toBeInTheDocument();
 
     await act(() => onAction("edit.preferences"));
     expect(screen.getByRole("combobox", { name: "Idioma" })).toBeInTheDocument();

@@ -16,6 +16,7 @@ pub use generations::GenerationRecord;
 pub use history::{PromptEntry, PromptImage};
 pub use queue::{MeshPick, QueueItem, QueueJob, QueueOutput, QueueResolved, QueueThumb};
 pub use settings::{Language, QueueFinish, SettingsUpdate, UserSettings};
+pub use setup_store::CompatibilityRow;
 pub use templates::{PromptTemplate, TemplateDraft};
 
 use std::path::Path;

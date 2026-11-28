@@ -26,6 +26,19 @@ impl ErrorKind {
         }
     }
 
+    /// Interpreta o identificador gravado no arquivo de log.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.trim() {
+            "incompatible-kernel" => Some(Self::IncompatibleKernel),
+            "out-of-memory" => Some(Self::OutOfMemory),
+            "native-crash" => Some(Self::NativeCrash),
+            "network" => Some(Self::Network),
+            "unknown" => Some(Self::Unknown),
+            _ => None,
+        }
+    }
+
     /// Chave do i18next com o resumo em linguagem simples.
     #[must_use]
     pub const fn summary_key(self) -> &'static str {
@@ -160,6 +173,24 @@ pub fn classify(output: &str, signal: Option<i32>) -> Classification {
     }
 }
 
+/// Lê a linha `Classificação:` do log; se faltar, classifica o texto de novo.
+#[must_use]
+pub fn kind_from_log(text: &str) -> ErrorKind {
+    for line in text.lines() {
+        if let Some(id) = line.strip_prefix("Classificação: ")
+            && let Some(kind) = ErrorKind::from_id(id)
+        {
+            return kind;
+        }
+    }
+    classify(text, signal_from_log(text)).kind
+}
+
+fn signal_from_log(text: &str) -> Option<i32> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("Sinal: ")?.trim().parse().ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,5 +272,21 @@ mod tests {
     #[test]
     fn a_tabela_tem_os_quatro_casos_do_planejamento() {
         assert_eq!(RULES.len(), 4);
+    }
+
+    #[test]
+    fn a_linha_de_classificacao_do_arquivo_vira_a_tag() {
+        let log = "Voxel — log de erro\nClassificação: out-of-memory\nSinal: 6\n";
+        assert_eq!(kind_from_log(log), ErrorKind::OutOfMemory);
+        assert_eq!(
+            ErrorKind::from_id("native-crash"),
+            Some(ErrorKind::NativeCrash)
+        );
+        assert_eq!(ErrorKind::from_id("não existe"), None);
+    }
+
+    #[test]
+    fn sem_linha_de_classificacao_volta_a_classificar_o_texto() {
+        assert_eq!(kind_from_log("Sinal: 11\nmorreu\n"), ErrorKind::NativeCrash);
     }
 }

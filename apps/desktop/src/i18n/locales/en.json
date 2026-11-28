@@ -185,6 +185,27 @@
     "theme": "Theme",
     "themeLight": "Light",
     "themeDark": "Dark",
+    "logsHint": "Errors, warnings, and a snapshot of this machine. Copy the report to open an issue.",
+    "copyReport": "Copy report",
+    "reportCopied": "Copied",
+    "openLogsFolder": "Open logs folder",
+    "openDebugFolder": "Open error folder",
+    "logsEmpty": "The report appears when the app is running.",
+    "recentLogs": "Recent files",
+    "noLogs": "No log files yet.",
+    "logTags": "Filter by type",
+    "logTag": {
+      "app": "App",
+      "incompatible-kernel": "Incompatible kernel",
+      "out-of-memory": "Out of memory",
+      "native-crash": "Native crash",
+      "network": "Network",
+      "unknown": "Unknown"
+    },
+    "logKind": {
+      "app": "app",
+      "error": "error"
+    },
     "backend": "Image backend",
     "recommended": "Recommended by setup: {{backend}}",
     "envState": "State: {{state}}",

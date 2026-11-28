@@ -7,9 +7,9 @@ import type { Theme } from "../lib/preferences";
 import { openLocalPath } from "../native/files";
 import { cancelGeneration, copyPreview, saveGeneratedImage } from "../native/generation";
 import { importLocalModel, type ListedModel, loadModels, modelsDirectory } from "../native/models";
+import { toggleQueuePause } from "../native/queue";
 import type { ProfileCatalog, SetupStep } from "../native/setup";
 import { resetSetup } from "../native/setup";
-import { toggleQueuePause } from "../native/queue";
 import { useNativeMenu } from "./useNativeMenu";
 
 type AppView = "workspace" | "settings" | "welcome" | "templates" | "flows" | "queue";
@@ -56,7 +56,7 @@ export function useAppMenu(input: AppMenuInput): void {
       } else if (action === "models") {
         openSettings("models");
       } else if (action === "diagnostics") {
-        openSettings("hardware");
+        openSettings("logs");
       } else if (action === "toggle-theme") {
         input.setTheme((current) => (current === "dark" ? "light" : "dark"));
       } else if (action === "generate") {

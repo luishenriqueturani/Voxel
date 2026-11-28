@@ -75,7 +75,7 @@ describe("App com modal de erro", () => {
     await user.click(screen.getByRole("button", { name: "Abrir diagnóstico" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Hardware" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Logs" })).toBeInTheDocument();
   });
 
   it("usa o resumo genérico quando a chave é desconhecida e ignora falha ao copiar", async () => {

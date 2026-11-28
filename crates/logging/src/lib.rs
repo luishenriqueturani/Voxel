@@ -10,7 +10,7 @@ mod report;
 
 pub use app_log::{AppLog, DEFAULT_RETENTION_DAYS, LogError, prune_old_logs};
 pub use capture::{DEFAULT_LINE_LIMIT, FinishedProcess, ProcessOutcome, RunningProcess};
-pub use classify::{Classification, ErrorKind, SuggestedAction, classify};
+pub use classify::{Classification, ErrorKind, SuggestedAction, classify, kind_from_log};
 pub use report::{ErrorNotice, FailureInput, FailureRecord, record_failure, record_worker_error};
 
 /// Evento Tauri que abre o modal de erro. O payload é [`ErrorNotice`].

@@ -337,7 +337,7 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 
 ## Fase 5 — Polimento da 1.0
 
-- [ ] Tela de diagnóstico com relatório copiável (hardware, ISA, driver, backend, versões, combinações que falharam, últimos erros) (§6.8)
+- [x] Tela de diagnóstico com relatório copiável (hardware, ISA, driver, backend, versões, combinações que falharam, últimos erros) (§6.8). Mesma tela de Configurações → Logs; o menu Ajuda abre essa seção
 - [ ] Botão "Refazer setup de hardware" (Configurações e Ajuda), limpando a memória de compatibilidade e preservando modelos (§6.7)
 - [ ] Verificação rápida de hardware na inicialização e aviso de mudança (GPU, driver, ROCm)
 - [ ] Ações "Tentar novamente com configuração segura" no modal de erro ligadas aos fallbacks

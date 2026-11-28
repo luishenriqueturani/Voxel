@@ -2,6 +2,7 @@ mod background;
 mod caption;
 mod db;
 mod debug_log;
+mod diagnosis;
 mod flows;
 mod generate;
 mod history;
@@ -118,7 +119,8 @@ pub fn run() {
             queue::latest_queue_job,
             queue::enqueue_mesh_picks,
             queue::queue_thumbnails,
-            record_debug
+            record_debug,
+            diagnosis::diagnostic_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a aplicação Tauri");

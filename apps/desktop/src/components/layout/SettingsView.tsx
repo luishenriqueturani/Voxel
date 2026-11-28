@@ -16,6 +16,7 @@ import type { PythonProgress } from "../../native/pythonEnv";
 import { Button } from "../ui/button";
 import { EnvironmentSection } from "./EnvironmentSection";
 import { ExecutionSection } from "./ExecutionSection";
+import { LogsSection } from "./LogsSection";
 import { ModelsSection } from "./ModelsSection";
 
 export const SETTING_SECTIONS = [
@@ -210,7 +211,7 @@ export function SettingsView({
         ) : section === "execution" ? (
           <ExecutionSection />
         ) : (
-          <p className="text-sm text-zinc-500">{t("settings.empty")}</p>
+          <LogsSection />
         )}
       </section>
     </div>

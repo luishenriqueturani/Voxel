@@ -73,6 +73,7 @@
     "allow-enqueue-mesh-picks",
     "allow-queue-thumbnails",
     "allow-record-debug",
+    "allow-diagnostic-snapshot",
     "dialog:allow-open",
     "dialog:allow-save"
   ]

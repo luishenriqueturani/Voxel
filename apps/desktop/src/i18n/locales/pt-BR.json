@@ -185,6 +185,27 @@
     "theme": "Tema",
     "themeLight": "Claro",
     "themeDark": "Escuro",
+    "logsHint": "Erros, avisos e o retrato desta máquina. Copie o relatório para abrir uma issue.",
+    "copyReport": "Copiar relatório",
+    "reportCopied": "Copiado",
+    "openLogsFolder": "Abrir pasta de logs",
+    "openDebugFolder": "Abrir pasta de erros",
+    "logsEmpty": "O relatório aparece quando o aplicativo está rodando.",
+    "recentLogs": "Arquivos recentes",
+    "noLogs": "Nenhum arquivo de log ainda.",
+    "logTags": "Filtrar por tipo",
+    "logTag": {
+      "app": "Aplicativo",
+      "incompatible-kernel": "Kernel incompatível",
+      "out-of-memory": "Sem memória",
+      "native-crash": "Crash nativo",
+      "network": "Rede",
+      "unknown": "Desconhecido"
+    },
+    "logKind": {
+      "app": "app",
+      "error": "erro"
+    },
     "backend": "Backend de imagem",
     "recommended": "Recomendado pelo setup: {{backend}}",
     "envState": "Estado: {{state}}",
