@@ -1,4 +1,5 @@
 mod args;
+mod cli;
 mod layout;
 mod peft;
 mod run;

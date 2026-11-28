@@ -1,13 +1,14 @@
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread;
 
 use voxel_protocol::{Img2ImgRequest, InpaintRequest, Txt2ImgRequest};
 
 use crate::args::{self, DECODE_FALLBACKS, DecodeFallback};
+use crate::cli::{self, spawn};
+
+pub(crate) use crate::cli::listed_device;
 
 /// Processo em andamento, para o cancelamento matar o filho na hora.
 #[derive(Debug, Default)]
@@ -22,17 +23,17 @@ impl Running {
         if let Ok(slot) = self.pid.lock()
             && let Some(pid) = *slot
         {
-            let _ = Command::new("kill").arg(pid.to_string()).status();
+            let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
         }
     }
 
-    fn remember(&self, pid: u32) {
+    pub(crate) fn remember(&self, pid: u32) {
         if let Ok(mut slot) = self.pid.lock() {
             *slot = Some(pid);
         }
     }
 
-    fn clear(&self) {
+    pub(crate) fn clear(&self) {
         if let Ok(mut slot) = self.pid.lock() {
             *slot = None;
         }
@@ -162,11 +163,8 @@ fn finish(
         return Err("cancelado".to_owned());
     }
     if !work.latent.is_file() {
-        return Err(if status.detail.is_empty() {
-            format!("saída {}", status.code.unwrap_or(-1))
-        } else {
-            status.detail
-        });
+        cli::persist_log(&work.latent, &status.detail);
+        return Err(status.detail);
     }
     decode_saved(
         binary,
@@ -191,16 +189,19 @@ pub fn decode_saved(
     latent: &Path,
     running: &Running,
 ) -> Result<PathBuf, String> {
+    let mut last = "o decode do latente falhou".to_owned();
     for fallback in DECODE_FALLBACKS {
         let decoded = decode_once(binary, model, output, device, latent, *fallback, running)?;
         if decoded.success() && is_png(output) {
             return Ok(output.to_path_buf());
         }
+        last.clone_from(&decoded.detail);
         if running.cancel.load(Ordering::Relaxed) {
             return Err("cancelado".to_owned());
         }
     }
-    Err("o decode do latente falhou".to_owned())
+    cli::persist_log(latent, &last);
+    Err(last)
 }
 
 fn decode_once(
@@ -211,7 +212,7 @@ fn decode_once(
     latent: &Path,
     fallback: DecodeFallback,
     running: &Running,
-) -> Result<Finished, String> {
+) -> Result<cli::Finished, String> {
     let args = args::decode_args(model, output, device, fallback);
     spawn(
         binary,
@@ -221,108 +222,6 @@ fn decode_once(
         Path::new(""),
         &mut |_, _, _| {},
     )
-}
-
-struct Finished {
-    code: Option<i32>,
-    detail: String,
-}
-
-impl Finished {
-    fn success(&self) -> bool {
-        self.code == Some(0)
-    }
-}
-
-pub(crate) fn listed_device(binary: &Path, backend: &str) -> Result<String, String> {
-    let output = Command::new(binary)
-        .arg("--list-devices")
-        .env_remove("HSA_OVERRIDE_GFX_VERSION")
-        .env_remove("PYTORCH_ROCM_ARCH")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err(format!("list-devices saiu com {}", output.status));
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    args::device_for(backend, &args::parse_devices(&text))
-        .ok_or_else(|| "dispositivo ausente".to_owned())
-}
-
-fn spawn(
-    binary: &Path,
-    args: &[String],
-    env: &[(&str, &str)],
-    running: &Running,
-    preview: &Path,
-    on_progress: &mut impl FnMut(i64, i64, Option<PathBuf>),
-) -> Result<Finished, String> {
-    if running.cancel.load(Ordering::Relaxed) {
-        return Err("cancelado".to_owned());
-    }
-    let mut command = Command::new(binary);
-    command
-        .args(args)
-        .env_remove("HSA_OVERRIDE_GFX_VERSION")
-        .env_remove("PYTORCH_ROCM_ARCH")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (key, value) in env {
-        command.env(key, value);
-    }
-    let mut child = command.spawn().map_err(|error| error.to_string())?;
-    running.remember(child.id());
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let logged = Arc::new(Mutex::new(String::new()));
-    let stderr_log = Arc::clone(&logged);
-    let stderr_thread = thread::spawn(move || {
-        if let Some(stderr) = stderr {
-            let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
-            while reader.read_line(&mut line).unwrap_or(0) > 0 {
-                if let Ok(mut slot) = stderr_log.lock() {
-                    slot.push_str(&line);
-                    if slot.len() > 4000 {
-                        let keep_from = slot.len() - 2000;
-                        slot.drain(..keep_from);
-                    }
-                }
-                line.clear();
-            }
-        }
-    });
-    if let Some(stdout) = stdout {
-        let mut reader = BufReader::new(stdout);
-        let mut pending = String::new();
-        let mut buffer = [0_u8; 256];
-        loop {
-            if running.cancel.load(Ordering::Relaxed) {
-                running.cancel();
-                break;
-            }
-            let read = std::io::Read::read(&mut reader, &mut buffer).unwrap_or(0);
-            if read == 0 {
-                break;
-            }
-            pending.push_str(&String::from_utf8_lossy(&buffer[..read]));
-            if let Some((step, total)) = args::parse_progress(&pending) {
-                let preview_path = preview.is_file().then(|| preview.to_path_buf());
-                on_progress(step, total, preview_path);
-                pending.clear();
-            }
-        }
-    }
-    let status = child.wait().map_err(|error| error.to_string())?;
-    running.clear();
-    let _ = stderr_thread.join();
-    let detail = logged.lock().map(|text| text.clone()).unwrap_or_default();
-    Ok(Finished {
-        code: status.code(),
-        detail,
-    })
 }
 
 fn is_png(path: &Path) -> bool {
@@ -336,6 +235,8 @@ fn is_png(path: &Path) -> bool {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use std::thread;
     use std::time::Duration;
     use voxel_protocol::Txt2ImgRequest;
 
@@ -471,6 +372,39 @@ exit 134
         )
         .unwrap_err();
         assert_eq!(error, "cancelado");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_falha_traz_codigo_sinal_e_o_banner_da_gpu() {
+        let dir = std::env::temp_dir().join(format!("voxel-sdcpp-ggml-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let binary = script(
+            &dir,
+            r#"#!/bin/sh
+if [ "$1" = "--list-devices" ]; then printf 'Vulkan0\tGPU\n'; exit 0; fi
+printf 'ggml_cuda_init: found 1 ROCm devices (Total VRAM: 8176 MiB):\n' >&2
+printf '  Device 0: AMD Radeon RX 7600, gfx1102 (0x1102), VMM: no, Wave Size: 32, VRAM: 8176 MiB\n' >&2
+kill -ABRT $$
+"#,
+        );
+        let error = txt2img(
+            &binary,
+            Path::new("modelo"),
+            "vulkan",
+            &request(&dir.join("out.png")),
+            &Running::default(),
+            |_, _, _| {},
+        )
+        .unwrap_err();
+        assert!(error.contains("ggml_cuda_init"));
+        assert!(error.contains("sinal: 6 (SIGABRT)"));
+        assert!(error.contains("--- stderr ---"));
+        assert!(error.contains("sd-cli falhou"));
+        let log = dir.join("job.sd-cli.log");
+        let saved = std::fs::read_to_string(&log).unwrap();
+        assert!(saved.contains("ggml_cuda_init"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

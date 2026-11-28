@@ -178,6 +178,86 @@ fn create_log_file(
     ))
 }
 
+/// Grava a mensagem crua do worker, com código e sinal se a falha do `sd-cli` trouxer.
+///
+/// # Errors
+///
+/// Falha se o diretório ou o arquivo não puder ser criado.
+pub fn record_worker_error(
+    directory: &Path,
+    message: &str,
+    job_id: &str,
+    model: &str,
+    backend: &str,
+    hardware: &str,
+    parameters: BTreeMap<String, String>,
+) -> std::io::Result<FailureRecord> {
+    let (exit_code, signal) = parse_cli_outcome(message);
+    let (stdout, stderr) = split_cli_streams(message);
+    record_failure(
+        directory,
+        &FailureInput {
+            message: headline(message),
+            outcome: ProcessOutcome { exit_code, signal },
+            stdout,
+            stderr,
+            job_id: job_id.to_owned(),
+            parameters,
+            backend: backend.to_owned(),
+            model: model.to_owned(),
+            hardware: hardware.to_owned(),
+            when: OffsetDateTime::now_utc(),
+        },
+    )
+}
+
+fn headline(message: &str) -> String {
+    message
+        .lines()
+        .next()
+        .unwrap_or(message)
+        .chars()
+        .take(200)
+        .collect()
+}
+
+fn parse_cli_outcome(message: &str) -> (Option<i32>, Option<i32>) {
+    (field_i32(message, "código:"), field_i32(message, "sinal:"))
+}
+
+fn field_i32(message: &str, prefix: &str) -> Option<i32> {
+    message.lines().find_map(|line| {
+        let value = line.trim().strip_prefix(prefix)?.trim();
+        if value == "—" {
+            return None;
+        }
+        value.split_whitespace().next()?.parse().ok()
+    })
+}
+
+fn split_cli_streams(message: &str) -> (String, String) {
+    let stdout = between(message, "--- stdout ---", "--- stderr ---");
+    if let Some(index) = message.find("--- stderr ---") {
+        return (
+            stdout,
+            message[index + "--- stderr ---".len()..].trim().to_owned(),
+        );
+    }
+    if stdout.is_empty() {
+        (String::new(), message.to_owned())
+    } else {
+        (stdout, String::new())
+    }
+}
+
+fn between(message: &str, start: &str, end: &str) -> String {
+    let Some(from) = message.find(start) else {
+        return String::new();
+    };
+    let rest = &message[from + start.len()..];
+    rest.split(end).next().unwrap_or(rest).trim().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,6 +388,37 @@ mod tests {
         let blocker = directory.join("arquivo");
         std::fs::write(&blocker, "x").unwrap();
         assert!(record_failure(&blocker.join("logs"), &input("npc-1")).is_err());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn o_log_do_sd_cli_separa_sinal_e_stderr() {
+        let directory = directory("sdcli");
+        let message = "\
+protocolo: 500 Internal Server Error: sd-cli falhou
+código: —
+sinal: 6 (SIGABRT)
+binário: /opt/sd-cli
+argumentos: -p um
+--- stderr ---
+ggml_cuda_init: found 1 ROCm devices (Total VRAM: 8176 MiB):
+  Device 0: AMD Radeon RX 7600, gfx1102 (0x1102), VMM: no, Wave Size: 32, VRAM: 8176 MiB
+";
+        let record = record_worker_error(
+            &directory,
+            message,
+            "gen-1",
+            "sd15",
+            "rocm",
+            "AMD Radeon RX 7600",
+            BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(record.log.contains("Sinal: 6"));
+        assert!(record.log.contains("Classificação: native-crash"));
+        assert!(record.log.contains("ggml_cuda_init"));
+        assert!(record.log.contains("sd15"));
+        assert!(record.log.contains("rocm"));
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

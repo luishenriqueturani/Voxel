@@ -479,7 +479,7 @@ fn read_json<R: DeserializeOwned>(response: reqwest::blocking::Response) -> Resu
     }
     if !status.is_success() {
         let body = response.text().unwrap_or_default();
-        return Err(WorkerError::Protocol(format!("{status}: {body}")));
+        return Err(WorkerError::from_http(status, &body));
     }
     response.json().map_err(WorkerError::from)
 }

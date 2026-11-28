@@ -34,6 +34,12 @@ pub enum WorkerError {
     Startup(String),
 }
 
+impl WorkerError {
+    pub(crate) fn from_http(status: impl std::fmt::Display, body: &str) -> Self {
+        Self::Protocol(http_detail(status, body))
+    }
+}
+
 impl std::fmt::Display for WorkerError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -46,6 +52,16 @@ impl std::fmt::Display for WorkerError {
             Self::Startup(detail) => write!(formatter, "falha ao iniciar o worker: {detail}"),
         }
     }
+}
+
+fn http_detail(status: impl std::fmt::Display, body: &str) -> String {
+    serde_json::from_str::<crate::generated::ErrorBody>(body)
+        .ok()
+        .filter(|error| !error.message.is_empty())
+        .map_or_else(
+            || format!("{status}: {body}"),
+            |error| format!("{status}: {}", error.message),
+        )
 }
 
 impl std::error::Error for WorkerError {}
@@ -115,5 +131,15 @@ mod tests {
         for error in schemas {
             assert!(!error.to_string().is_empty());
         }
+    }
+
+    #[test]
+    fn o_json_de_erro_do_worker_vira_a_mensagem() {
+        let body = r#"{"message":"ggml_cuda_init: found 1 ROCm devices"}"#;
+        let error = WorkerError::from_http("500 Internal Server Error", body);
+        assert_eq!(
+            error.to_string(),
+            "protocolo: 500 Internal Server Error: ggml_cuda_init: found 1 ROCm devices"
+        );
     }
 }
