@@ -14,6 +14,34 @@ use crate::package::{HubPackage, packages_within};
 const SEARCH_LIMIT: usize = 5;
 const PACKAGE_LIMIT: usize = 20;
 
+/// Recorte da busca no Hub: imagem, malha ou os dois.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HubKind {
+    All,
+    Image,
+    Mesh,
+}
+
+impl HubKind {
+    /// Interpreta o rótulo vindo da interface.
+    #[must_use]
+    pub fn from_label(label: Option<&str>) -> Self {
+        match label.map(str::trim) {
+            Some("2d") => Self::Image,
+            Some("3d") => Self::Mesh,
+            _ => Self::All,
+        }
+    }
+
+    fn pipeline_tag(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Image => Some("text-to-image"),
+            Self::Mesh => Some("image-to-3d"),
+        }
+    }
+}
+
 /// Um `.safetensors` ou `.gguf` publicado no Hub.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,34 +58,32 @@ pub struct HubFile {
 ///
 /// # Errors
 ///
-/// Falha se a busca estiver vazia ou se a rede recusar o primeiro pedido.
-pub fn search(query: &str, token: Option<&str>) -> Result<Vec<HubPackage>, ModelError> {
-    search_with("https://huggingface.co", query, token)
+/// Falha se a busca for longa demais ou se a rede recusar o primeiro pedido.
+pub fn search(
+    query: &str,
+    token: Option<&str>,
+    kind: HubKind,
+) -> Result<Vec<HubPackage>, ModelError> {
+    search_with("https://huggingface.co", query, token, kind)
 }
 
 /// Igual a [`search`], com a raiz da API trocada nos testes.
 ///
 /// # Errors
 ///
-/// Falha se a busca estiver vazia ou se a rede recusar o primeiro pedido.
+/// Falha se a busca for longa demais ou se a rede recusar o primeiro pedido.
 pub fn search_with(
     api: &str,
     query: &str,
     token: Option<&str>,
+    kind: HubKind,
 ) -> Result<Vec<HubPackage>, ModelError> {
     let query = query.trim();
-    if query.is_empty() || query.len() > 80 {
-        return Err(ModelError::Invalid("busca vazia ou longa".to_owned()));
+    if query.len() > 80 {
+        return Err(ModelError::Invalid("busca longa".to_owned()));
     }
     let client = http_client()?;
-    let list = http_get(
-        &client,
-        &format!(
-            "{api}/api/models?search={}&limit={SEARCH_LIMIT}",
-            encode(query)
-        ),
-        token,
-    )?;
+    let list = http_get(&client, &search_url(api, query, kind), token)?;
     let mut packages = Vec::new();
     for repo in parse_repo_ids(&list)?.into_iter().take(SEARCH_LIMIT) {
         if packages.len() >= PACKAGE_LIMIT {
@@ -80,6 +106,10 @@ pub fn search_with(
         let mut within = packages_within(&found, room);
         if is_flux1(&detail) {
             crate::companions::mark_borrowed(&mut within);
+        }
+        let thumb = social_thumb(&repo);
+        for pkg in &mut within {
+            pkg.thumbnail.clone_from(&thumb);
         }
         packages.extend(within);
     }
@@ -138,6 +168,23 @@ pub fn hub_job(file: &HubFile, token: Option<&str>) -> Result<DownloadJob, Model
 #[must_use]
 pub fn disk_name(filename: &str) -> String {
     filename.replace('/', "__")
+}
+
+fn social_thumb(repo: &str) -> String {
+    format!("https://cdn-thumbnails.huggingface.co/social-thumbnails/models/{repo}.png")
+}
+
+fn search_url(api: &str, query: &str, kind: HubKind) -> String {
+    let mut url = format!("{api}/api/models?limit={SEARCH_LIMIT}&sort=downloads");
+    if !query.is_empty() {
+        url.push_str("&search=");
+        url.push_str(&encode(query));
+    }
+    if let Some(tag) = kind.pipeline_tag() {
+        url.push_str("&pipeline_tag=");
+        url.push_str(tag);
+    }
+    url
 }
 
 fn parse_repo_ids(body: &str) -> Result<Vec<String>, ModelError> {
@@ -373,7 +420,9 @@ struct Lfs {
 
 #[cfg(test)]
 mod tests {
-    use super::{disk_name, find_file, hub_job, is_flux1, parse_repo, search_with};
+    use super::{
+        HubKind, disk_name, find_file, hub_job, is_flux1, parse_repo, search_url, search_with,
+    };
 
     const DETAIL: &str = r#"{
         "id": "acme/gato",
@@ -418,7 +467,7 @@ mod tests {
         let Ok(query) = std::env::var("VOXEL_HUB_LIVE") else {
             return;
         };
-        for package in super::search(&query, None).unwrap() {
+        for package in super::search(&query, None, HubKind::All).unwrap() {
             println!(
                 "{} [{}] {} partes",
                 package.name,
@@ -462,6 +511,20 @@ mod tests {
     }
 
     #[test]
+    fn monta_a_url_com_o_tipo_e_aceita_busca_vazia() {
+        assert_eq!(
+            search_url("https://hf.test", "", HubKind::All),
+            "https://hf.test/api/models?limit=5&sort=downloads"
+        );
+        let image = search_url("https://hf.test", "gato", HubKind::Image);
+        assert!(image.contains("search=gato"));
+        assert!(image.contains("pipeline_tag=text-to-image"));
+        assert!(
+            search_url("https://hf.test", "", HubKind::Mesh).contains("pipeline_tag=image-to-3d")
+        );
+    }
+
+    #[test]
     fn a_busca_junta_os_arquivos_do_repositorio() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -499,11 +562,16 @@ mod tests {
             &format!("http://127.0.0.1:{port}"),
             "gato",
             Some("hf_teste"),
+            HubKind::All,
         )
         .unwrap();
         assert_eq!(packages.len(), 2);
         assert_eq!(packages[0].parts[0].filename, "peso.safetensors");
         assert_eq!(packages[1].parts[0].filename, "v2/outro.gguf");
+        assert_eq!(
+            packages[0].thumbnail,
+            "https://cdn-thumbnails.huggingface.co/social-thumbnails/models/acme/gato.png"
+        );
         let again = find_file(
             &format!("http://127.0.0.1:{port}"),
             "acme/gato",

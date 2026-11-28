@@ -61,14 +61,17 @@ export function ChoiceBlock<T extends string>({
 
 type ChoiceGroupProps = {
   legend: string;
+  columns?: 2 | 3;
   children: ReactNode;
 };
 
-export function ChoiceGroup({ legend, children }: ChoiceGroupProps) {
+export function ChoiceGroup({ legend, columns = 2, children }: ChoiceGroupProps) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-0.5 text-sm font-medium">{legend}</legend>
-      <div className="grid grid-cols-2 gap-2">{children}</div>
+      <div className={columns === 3 ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}>
+        {children}
+      </div>
     </fieldset>
   );
 }

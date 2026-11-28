@@ -111,6 +111,7 @@ export type HubPackage = {
   marker: string;
   parts: HubPart[];
   extras?: string;
+  thumbnail?: string;
 };
 
 function isHubPart(value: unknown): value is HubPart {
@@ -148,11 +149,14 @@ function isHubPackage(value: unknown): value is HubPackage {
   );
 }
 
-export async function searchHubModels(query: string): Promise<HubPackage[]> {
+export async function searchHubModels(
+  query: string,
+  kind: "all" | "2d" | "3d" = "all",
+): Promise<HubPackage[]> {
   if (!isTauri()) {
     return [];
   }
-  const value = await invoke("search_hub_models", { query });
+  const value = await invoke("search_hub_models", { query, kind });
   return Array.isArray(value) ? value.filter(isHubPackage) : [];
 }
 

@@ -130,7 +130,7 @@ describe("gerenciador de modelos", () => {
     const downloadedColumn = downloadedHeading.closest(".overflow-y-auto");
     expect(downloadedColumn).not.toBeNull();
     expect(downloadedHeading.parentElement).not.toHaveClass("max-h-72");
-    const search = screen.getByRole("textbox", { name: "Buscar" });
+    const search = screen.getByRole("combobox", { name: "Buscar" });
     const searchFrame = search.closest("form")?.parentElement?.querySelector(".overflow-y-auto");
     expect(searchFrame).toHaveClass("flex-1");
     expect(searchFrame).not.toHaveClass("max-h-72");
@@ -253,7 +253,10 @@ describe("gerenciador de modelos", () => {
     const user = userEvent.setup();
     const onDownloadHub = vi.fn();
     const files: HubPackage[] = [
-      lone("lab/gato", "peso.safetensors", { license: "mit", bytes: 2048, sha256: "aa" }),
+      {
+        ...lone("lab/gato", "peso.safetensors", { license: "mit", bytes: 2048, sha256: "aa" }),
+        thumbnail: "https://cdn-thumbnails.huggingface.co/social-thumbnails/models/lab/gato.png",
+      },
       lone("lab/gato", "v2/outro.gguf", { license: "apache-2.0", bytes: 4096, sha256: "" }),
     ];
     render(
@@ -272,10 +275,19 @@ describe("gerenciador de modelos", () => {
     );
     expect(screen.getByRole("heading", { name: "Recomendados" })).toBeInTheDocument();
     expect(screen.queryByText("Enorme")).not.toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: "Buscar" }), "gato");
+    await user.type(screen.getByRole("combobox", { name: "Buscar" }), "gato");
     await user.click(screen.getByRole("button", { name: "Buscar" }));
     expect(await screen.findByText("peso.safetensors")).toBeInTheDocument();
     expect(screen.getByText("v2/outro.gguf")).toBeInTheDocument();
+    expect(screen.getByText("peso.safetensors").closest("li")?.querySelector("img")).toBeNull();
+    expect(screen.getByText("lab/gato").parentElement?.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://cdn-thumbnails.huggingface.co/social-thumbnails/models/lab/gato.png",
+    );
+    expect(screen.getByText("lab/gato").parentElement?.querySelector("img")).toHaveClass("w-full");
+    expect(
+      screen.getByText("lab/gato").closest("ul")?.querySelectorAll(":scope > li img"),
+    ).toHaveLength(1);
     expect(screen.getByText("mit")).toBeInTheDocument();
     expect(screen.getByText("apache-2.0")).toBeInTheDocument();
     expect(screen.getAllByText("Não medido")).toHaveLength(2);
@@ -335,7 +347,7 @@ describe("gerenciador de modelos", () => {
         onDownloadHub={onDownloadHub}
       />,
     );
-    await user.type(screen.getByRole("textbox", { name: "Buscar" }), "gato");
+    await user.type(screen.getByRole("combobox", { name: "Buscar" }), "gato");
     await user.click(screen.getByRole("button", { name: "Buscar" }));
     expect(await screen.findByText("gato · merged-model")).toBeInTheDocument();
     expect(screen.getByText("merged-model")).toBeInTheDocument();
@@ -369,7 +381,7 @@ describe("gerenciador de modelos", () => {
         onDownloadHub={vi.fn()}
       />,
     );
-    await user.type(screen.getByRole("textbox", { name: "Buscar" }), "gato");
+    await user.type(screen.getByRole("combobox", { name: "Buscar" }), "gato");
     await user.click(screen.getByRole("button", { name: "Buscar" }));
     expect(await screen.findAllByRole("progressbar")).toHaveLength(2);
     expect(screen.getAllByText("40 B de 100 B")).toHaveLength(2);
@@ -399,7 +411,7 @@ describe("gerenciador de modelos", () => {
         onDownloadHub={vi.fn()}
       />,
     );
-    await user.type(screen.getByRole("textbox", { name: "Buscar" }), "fechado");
+    await user.type(screen.getByRole("combobox", { name: "Buscar" }), "fechado");
     await user.click(screen.getByRole("button", { name: "Buscar" }));
     expect(await screen.findByText(/Repositório restrito/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Baixar fechado.safetensors" })).toBeDisabled();

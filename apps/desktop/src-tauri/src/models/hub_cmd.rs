@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use voxel_models::{HubFile, HubPackage, fetch, find_file, hub_job, search};
+use voxel_models::{HubFile, HubKind, HubPackage, fetch, find_file, hub_job, search};
 
 use super::ListedModel;
 use super::package_store::{self, PackageSpec};
@@ -41,7 +41,7 @@ pub struct HubChoice {
     pub parts: Vec<String>,
 }
 
-/// Procura pesos no Hub. A busca vazia não abre a rede.
+/// Procura pesos no Hub. A busca vazia lista os mais baixados do tipo escolhido.
 ///
 /// # Errors
 ///
@@ -51,14 +51,17 @@ pub struct HubChoice {
 pub async fn search_hub_models(
     database: tauri::State<'_, Database>,
     query: String,
+    kind: Option<String>,
 ) -> Result<Vec<HubPackage>, String> {
     let database = database.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if query.trim().is_empty() {
-            return Ok(Vec::new());
-        }
         let token = database.hf_token().map_err(|error| error.to_string())?;
-        search(&query, token.as_deref()).map_err(explain)
+        search(
+            &query,
+            token.as_deref(),
+            HubKind::from_label(kind.as_deref()),
+        )
+        .map_err(explain)
     })
     .await
     .map_err(|error| error.to_string())?

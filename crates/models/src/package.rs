@@ -59,6 +59,8 @@ pub struct HubPackage {
     /// Vazio, `included` quando o VAE e os codificadores vêm junto, `borrowed`
     /// quando o arquivo depende das peças de outro Flux.1 instalado, ou `lora`.
     pub extras: String,
+    /// URL da miniatura do Hub, só para o cartão da busca.
+    pub thumbnail: String,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -153,6 +155,7 @@ fn finish_draft(draft: Draft) -> HubPackage {
         marker,
         parts,
         extras: String::new(),
+        thumbnail: String::new(),
     }
 }
 
