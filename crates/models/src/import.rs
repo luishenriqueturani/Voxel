@@ -95,11 +95,17 @@ fn architecture_from_json(value: &Value) -> String {
         .as_object()
         .map(|entries| entries.keys().map(String::as_str).collect::<Vec<_>>())
         .unwrap_or_default();
-    if names.iter().any(|name| name.contains("diffusion_model")) {
-        return "stable-diffusion".to_owned();
-    }
     if names.iter().any(|name| name.contains("img_mlp")) {
         return "qwen_image".to_owned();
+    }
+    if names
+        .iter()
+        .any(|name| name.contains("double_blocks") || name.contains("single_blocks"))
+    {
+        return "flux".to_owned();
+    }
+    if names.iter().any(|name| name.contains("diffusion_model")) {
+        return "stable-diffusion".to_owned();
     }
     "unknown".to_owned()
 }
@@ -226,6 +232,11 @@ mod tests {
         let mut qwen_bytes = (qwen.len() as u64).to_le_bytes().to_vec();
         qwen_bytes.extend_from_slice(qwen);
         assert_eq!(safetensors_architecture(&qwen_bytes).unwrap(), "qwen_image");
+
+        let flux = br#"{"double_blocks.0.img_attn.qkv.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#;
+        let mut flux_bytes = (flux.len() as u64).to_le_bytes().to_vec();
+        flux_bytes.extend_from_slice(flux);
+        assert_eq!(safetensors_architecture(&flux_bytes).unwrap(), "flux");
 
         let mesh =
             br#"{"image_tokenizer.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#;
