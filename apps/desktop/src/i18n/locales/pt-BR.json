@@ -411,7 +411,8 @@
       "cpu_slow": "Lento, usará a CPU.",
       "experimental_attention": "No ROCm, a atenção experimental é necessária.",
       "unproven_vram": "Não foi medido abaixo de {{proven}}. Há {{available}}."
-    }
+    },
+    "path": "Disco: {{path}}"
   },
   "error": {
     "title": "A geração falhou",

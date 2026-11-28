@@ -1,5 +1,6 @@
 //! Comandos da busca no Hugging Face.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -121,7 +122,7 @@ fn download(
         .map_err(explain)?;
     }
     let stored = package_store::complete_package(&dir, &file.repo, &spec_from(choice, &file))?;
-    Ok(listed_download(&file, stored.as_ref()))
+    Ok(listed_download(&dir, &file, stored.as_ref()))
 }
 
 fn spec_from(choice: &HubChoice, file: &HubFile) -> PackageSpec {
@@ -149,7 +150,11 @@ fn spec_from(choice: &HubChoice, file: &HubFile) -> PackageSpec {
     }
 }
 
-fn listed_download(file: &HubFile, stored: Option<&package_store::StoredPackage>) -> ListedModel {
+fn listed_download(
+    dir: &Path,
+    file: &HubFile,
+    stored: Option<&package_store::StoredPackage>,
+) -> ListedModel {
     let Some(stored) = stored else {
         return ListedModel {
             id: file.filename.clone(),
@@ -163,6 +168,7 @@ fn listed_download(file: &HubFile, stored: Option<&package_store::StoredPackage>
             reason: None,
             architecture: None,
             kind: "image".to_owned(),
+            path: None,
         };
     };
     ListedModel {
@@ -177,6 +183,9 @@ fn listed_download(file: &HubFile, stored: Option<&package_store::StoredPackage>
         reason: None,
         architecture: None,
         kind: "image".to_owned(),
+        path: package_store::safe_relative(dir, &stored.open)
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned()),
     }
 }
 

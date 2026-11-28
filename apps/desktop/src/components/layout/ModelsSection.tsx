@@ -178,6 +178,11 @@ function ModelList({
                   {t("models.architecture", { name: model.architecture })}
                 </p>
               ) : null}
+              {model.path ? (
+                <p className="break-all text-zinc-500" title={model.path}>
+                  {t("models.path", { path: model.path })}
+                </p>
+              ) : null}
             </div>
             <div className="flex gap-2">
               {model.catalog && !model.installed && progress?.modelId !== model.id ? (

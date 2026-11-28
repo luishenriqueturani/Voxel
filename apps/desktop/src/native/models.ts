@@ -30,6 +30,7 @@ export type ListedModel = {
   reason: ListedReason | null;
   architecture: string | null;
   kind: string;
+  path: string | null;
 };
 
 function isModel(value: unknown): value is ListedModel {

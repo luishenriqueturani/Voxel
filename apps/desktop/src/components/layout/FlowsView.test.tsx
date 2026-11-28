@@ -20,6 +20,7 @@ const library: ListedModel[] = [
     reason: null,
     architecture: "sd15",
     kind: "image",
+    path: "/tmp/sd15",
   },
   {
     id: "triposr",
@@ -33,6 +34,7 @@ const library: ListedModel[] = [
     reason: null,
     architecture: null,
     kind: "mesh",
+    path: "/tmp/triposr",
   },
 ];
 

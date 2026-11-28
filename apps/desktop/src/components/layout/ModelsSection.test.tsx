@@ -16,6 +16,7 @@ const compatible: ListedModel = {
   reason: null,
   architecture: null,
   kind: "image",
+  path: null,
 };
 
 const incompatible: ListedModel = {
@@ -32,6 +33,7 @@ const incompatible: ListedModel = {
   },
   architecture: null,
   kind: "image",
+  path: null,
 };
 
 const imported: ListedModel = {
@@ -46,6 +48,7 @@ const imported: ListedModel = {
   reason: null,
   architecture: "stable-diffusion-v1",
   kind: "image",
+  path: "/tmp/voxel/models/local.safetensors",
 };
 
 function lone(
@@ -109,6 +112,7 @@ describe("gerenciador de modelos", () => {
       catalog: false,
       installed: true,
       architecture: "qwen_image21",
+      path: "/tmp/voxel/models/qwen.gguf",
     };
     render(
       <ModelsSection
@@ -132,6 +136,7 @@ describe("gerenciador de modelos", () => {
     expect(searchFrame).not.toHaveClass("max-h-72");
     expect(searchFrame).not.toBe(downloadedColumn);
     expect(screen.getByText("qwen.gguf")).toBeInTheDocument();
+    expect(screen.getByText("Disco: /tmp/voxel/models/qwen.gguf")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remover qwen.gguf" })).toBeInTheDocument();
     expect(screen.queryByText("Enorme")).not.toBeInTheDocument();
   });
@@ -141,6 +146,7 @@ describe("gerenciador de modelos", () => {
     renderSection();
     expect(screen.queryByText("Enorme")).not.toBeInTheDocument();
     expect(screen.getByText("Stable Diffusion 1.5")).toBeInTheDocument();
+    expect(screen.getByText("Disco: /tmp/voxel/models/local.safetensors")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Mostrar modelos incompatíveis" }));
     expect(screen.getByText("Enorme")).toBeInTheDocument();
   });
@@ -195,6 +201,7 @@ describe("gerenciador de modelos", () => {
       },
       architecture: null,
       kind: "image",
+      path: null,
     };
     render(
       <ModelsSection

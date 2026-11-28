@@ -24,6 +24,7 @@ pub struct ListedModel {
     pub reason: Option<ListedReason>,
     pub architecture: Option<String>,
     pub kind: String,
+    pub path: Option<String>,
 }
 
 /// Motivo traduzível do selo.
@@ -67,7 +68,8 @@ pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>,
     let mut listed = Vec::new();
     for model in &catalog.models {
         let filename = model.filename.clone();
-        let installed = dir.join(&filename).is_file();
+        let path = dir.join(&filename);
+        let installed = path.is_file();
         listed.push(describe(Entry {
             id: &model.id,
             name: &model.name,
@@ -79,6 +81,7 @@ pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>,
             seal: compatibility(model, facts),
             architecture: None,
             kind: kind_name(model.kind),
+            path: installed.then_some(path),
         }));
     }
     let mut extras = std::fs::read_dir(dir)
@@ -95,7 +98,11 @@ pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>,
         .collect::<Vec<_>>();
     extras.sort();
     for path in extras {
-        let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
+        let Some(filename) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(ToOwned::to_owned)
+        else {
             continue;
         };
         let info = inspect_file(&path).ok();
@@ -106,16 +113,17 @@ pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>,
             .unwrap_or(0);
         let architecture = info.map(|info| info.architecture);
         listed.push(describe(Entry {
-            id: filename,
-            name: filename,
+            id: &filename,
+            name: &filename,
             license: "",
             bytes,
-            filename,
+            filename: &filename,
             installed: true,
             catalog: false,
             seal: estimate_by_size(bytes, facts.vram_bytes),
             kind: import_kind(architecture.as_deref()),
             architecture,
+            path: Some(path),
         }));
     }
     append_packages(dir, facts, &mut listed)?;
@@ -158,6 +166,7 @@ pub fn import_model(
         seal: estimate_by_size(info.bytes, facts.vram_bytes),
         kind: import_kind(Some(info.architecture.as_str())),
         architecture: Some(info.architecture),
+        path: Some(destination),
     }))
 }
 
@@ -204,6 +213,7 @@ struct Entry<'a> {
     seal: Compatibility,
     architecture: Option<String>,
     kind: &'static str,
+    path: Option<PathBuf>,
 }
 
 fn describe(entry: Entry<'_>) -> ListedModel {
@@ -224,6 +234,7 @@ fn describe(entry: Entry<'_>) -> ListedModel {
         reason,
         architecture: entry.architecture,
         kind: entry.kind.to_owned(),
+        path: entry.path.map(|path| path.to_string_lossy().into_owned()),
     }
 }
 
@@ -309,6 +320,7 @@ fn append_packages(
             seal: estimate_by_size(stored.bytes, facts.vram_bytes),
             architecture,
             kind,
+            path: Some(path),
         }));
     }
     Ok(())
@@ -398,6 +410,12 @@ mod tests {
         assert_eq!(imported.compatibility, "compatible");
         assert_eq!(imported.license, "");
         assert!(!imported.catalog);
+        assert!(
+            imported
+                .path
+                .as_deref()
+                .is_some_and(|path| path.ends_with("local.safetensors"))
+        );
         assert!(import_model(&models, &source, &facts(10_000_000)).is_err());
         let small = list_models(&models, &facts(1)).unwrap();
         let local = small

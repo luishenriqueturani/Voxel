@@ -411,7 +411,8 @@
       "cpu_slow": "Slow, it will use the CPU.",
       "experimental_attention": "On ROCm, experimental attention is required.",
       "unproven_vram": "Not measured below {{proven}}. {{available}} available."
-    }
+    },
+    "path": "Disk: {{path}}"
   },
   "error": {
     "title": "Generation failed",
