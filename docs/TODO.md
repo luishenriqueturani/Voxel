@@ -341,6 +341,8 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 - [ ] Botão "Refazer setup de hardware" (Configurações e Ajuda), limpando a memória de compatibilidade e preservando modelos (§6.7)
 - [ ] Verificação rápida de hardware na inicialização e aviso de mudança (GPU, driver, ROCm)
 - [ ] Ações "Tentar novamente com configuração segura" no modal de erro ligadas aos fallbacks
+- [x] Botão "Pesquisar este erro" no modal: monta a consulta (GPU, ISA, ROCm/HIP, sinal, stderr) e abre o navegador; confirma que não envia prompt nem imagem (`docs/PLANEJAMENTO.md` §8.4, nível 0)
+- [x] Checagens locais antes de gerar e no modal de erro: família do arquivo vs preset (Qwen com config de Flux, etc.), partes faltando, sampler e backend (`docs/PLANEJAMENTO.md` §8.5)
 - [ ] Revisão completa das traduções pt-BR e en
 - [ ] README: dependências por distribuição (Arch/CachyOS, Debian/Ubuntu, Fedora), verificação do Vulkan, compilação e uso
 - [ ] Documentação de uso (geração, edição, 3D, fluxos)
@@ -353,6 +355,8 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 
 - [ ] Rigging automático de personagens (§4.4)
 - [ ] API local / CLI para integração com engines e scripts (§4.4)
+- [ ] Pesquisa de erro no próprio Voxel: buscar na web e listar fontes no modal (§8.4, nível 1)
+- [ ] Parecer local do erro: o GGUF/Ollama da legenda lê os trechos e sugere causa e ação, só com clique e sem prompt/imagem (§8.4, nível 2)
 
 ## Backlog
 

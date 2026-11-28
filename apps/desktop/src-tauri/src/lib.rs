@@ -66,6 +66,7 @@ pub fn run() {
             set_image_backend,
             restore_image_backend,
             generate_image,
+            inspect_generation,
             cancel_generation,
             generation_defaults,
             open_edit_image,
@@ -257,6 +258,18 @@ fn restore_image_backend(
     database: State<'_, Database>,
 ) -> Result<generate::ImageBackendChoice, String> {
     generate::restore_backend(&database)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn inspect_generation(
+    database: State<'_, Database>,
+    paths: State<'_, AppPaths>,
+    model_id: String,
+    family: String,
+    backend: String,
+) -> Result<generate::ModelCheck, String> {
+    generate::inspect(&database, &paths, &model_id, &family, &backend)
 }
 
 /// Fora da thread da janela, para a prévia pintar a cada passo.

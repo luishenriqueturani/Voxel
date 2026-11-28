@@ -69,6 +69,14 @@ export type GenerationRequest = {
   sourcePath?: string | null;
   maskPng?: string | null;
   backend?: string;
+  family?: string;
+};
+
+export type ModelCheck = {
+  family: string | null;
+  availableBackends: string[];
+  backendMissing: boolean;
+  advice: string | null;
 };
 
 export type GenerationDefaults = {
@@ -146,6 +154,26 @@ export async function listenToGenerationProgress(
   return listen<GenerationProgress>(GENERATION_EVENT, (event) => {
     onProgress(event.payload);
   });
+}
+
+function isModelCheck(value: unknown): value is ModelCheck {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const check = value as ModelCheck;
+  return Array.isArray(check.availableBackends) && typeof check.backendMissing === "boolean";
+}
+
+export async function inspectGeneration(
+  modelId: string,
+  family: string,
+  backend: string,
+): Promise<ModelCheck | null> {
+  if (!isTauri()) {
+    return null;
+  }
+  const value = await invoke("inspect_generation", { modelId, family, backend });
+  return isModelCheck(value) ? value : null;
 }
 
 export async function generateImage(

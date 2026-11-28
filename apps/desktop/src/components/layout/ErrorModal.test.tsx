@@ -70,4 +70,30 @@ describe("ErrorModal", () => {
     await user.click(screen.getByRole("button", { name: "Voltar ao recomendado" }));
     expect(onRestoreRecommended).toHaveBeenCalledOnce();
   });
+
+  it("pesquisa o erro só quando a configuração bateu", async () => {
+    const user = userEvent.setup();
+    const log = `configuração: ok
+consulta: rocm RX 7600 gfx1102 SIGSEGV libamdhip64
+`;
+    render(<ErrorModal {...props} log={log} />);
+    expect(screen.getByText("A configuração do modelo estava certa.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pesquisar este erro" }));
+    expect(
+      screen.getByText(
+        "A busca abre o navegador com GPU, driver e o trecho do erro. Não envia o prompt nem a imagem.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("não oferece busca quando a família diverge", () => {
+    render(
+      <ErrorModal
+        {...props}
+        log="configuração: Este arquivo é Qwen Image. O preset está como Flux."
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Pesquisar este erro" })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Qwen Image/).length).toBeGreaterThan(0);
+  });
 });

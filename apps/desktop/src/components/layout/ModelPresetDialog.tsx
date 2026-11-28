@@ -13,6 +13,7 @@ type ModelPresetDialogProps = {
   modelName: string;
   initial: ModelPreset;
   pending: boolean;
+  hint?: string | null;
   onCancel: () => void;
   onSave: (preset: ModelPreset) => void;
 };
@@ -24,6 +25,7 @@ export function ModelPresetDialog({
   modelName,
   initial,
   pending,
+  hint = null,
   onCancel,
   onSave,
 }: ModelPresetDialogProps) {
@@ -35,6 +37,11 @@ export function ModelPresetDialog({
   useEffect(() => {
     dialogRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    setFamily(initial.family);
+    setBackend(initial.backend);
+  }, [initial.backend, initial.family]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -78,7 +85,10 @@ export function ModelPresetDialog({
             {t("preset.title")}
           </h2>
           <p>{modelName}</p>
-          {pending ? <p className="text-sm text-zinc-500">{t("preset.pending")}</p> : null}
+          {hint ? <p className="text-sm text-zinc-500">{hint}</p> : null}
+          {pending && hint === null ? (
+            <p className="text-sm text-zinc-500">{t("preset.pending")}</p>
+          ) : null}
         </div>
         <form className="flex flex-col gap-3" onSubmit={submit}>
           <label className="flex flex-col gap-1 text-sm font-medium">

@@ -3,6 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blankEdit, type EditPayload } from "../../lib/edit";
+import { requestPreset, savePreset } from "../../lib/modelPreset";
+
+vi.mock("../../native/generation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../native/generation")>();
+  return {
+    ...actual,
+    inspectGeneration: vi.fn(async () => null),
+  };
+});
+
 import type { GenerationParams } from "./PromptPanel";
 import { WorkspaceView } from "./WorkspaceView";
 
@@ -168,5 +178,31 @@ describe("WorkspaceView", () => {
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     expect(onGenerate).toHaveBeenCalledOnce();
     expect(onParamsChange).not.toHaveBeenCalled();
+  });
+
+  it("mostra o parecer quando o arquivo é Qwen e o preset é Flux", async () => {
+    savePreset("peso.safetensors", {
+      family: "flux",
+      resolution: 1024,
+      steps: 30,
+      cfg: 3.5,
+      backend: "vulkan",
+    });
+    render(
+      <View
+        shown={null}
+        sourcePath={null}
+        modelId="peso.safetensors"
+        onGenerate={vi.fn()}
+        onParamsChange={vi.fn()}
+      />,
+    );
+    requestPreset({ family: "qwen", reason: "mismatch" });
+    expect(
+      await screen.findByText(
+        "Este arquivo é Qwen Image. O preset está como Flux. Os flags da outra família não servem.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Família" })).toHaveValue("qwen");
   });
 });

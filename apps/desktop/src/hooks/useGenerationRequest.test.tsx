@@ -9,6 +9,7 @@ import { useGenerationRequest } from "./useGenerationRequest";
 
 vi.mock("../native/generation", () => ({
   generateImage: vi.fn(),
+  inspectGeneration: vi.fn(async () => null),
   imageSrc: (preview: string) => `data:image/png;base64,${preview}`,
   isCancelled: () => false,
 }));

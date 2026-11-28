@@ -17,6 +17,11 @@ use crate::paths::AppPaths;
 use crate::probe::{SdBinaries, discover};
 use crate::setup::encode_base64;
 
+mod config;
+mod fallback;
+
+pub use config::{ModelCheck, inspect};
+
 const BACKENDS: [&str; 4] = ["vulkan", "rocm", "cuda", "cpu"];
 const SIDE_MIN: u32 = 256;
 const SIDE_MAX: u32 = 1024;
@@ -53,6 +58,8 @@ pub struct GenerateRequest {
     pub mask_png: Option<String>,
     #[serde(default)]
     pub backend: String,
+    #[serde(default)]
+    pub family: String,
 }
 
 fn default_strength() -> f64 {
@@ -182,90 +189,163 @@ pub fn generate(
         &request.model_id,
         &bins,
     )?;
-    let cli = binary_for(&bins, backend).ok_or("sd-cli ausente")?;
+    config::refuse(&model, &request.family, backend, &bins)?;
     let limits = limits_of(request);
-    let cli_path = cli.display().to_string();
-    let worker = WorkerProcess::spawn_with(
-        &worker_binary()?,
-        "ok",
-        &[
-            ("VOXEL_SD_CLI", cli_path.as_str()),
-            ("VOXEL_IMAGE_BACKEND", backend),
-        ],
-        // Saúde e carga do modelo. A imagem em si espera bem mais, senão 1024 px cai no meio.
-        Duration::from_mins(3),
-    )
-    .map_err(|error| error.to_string())?;
-    worker
-        .load_model(&LoadModelRequest {
-            model_id: request.model_id.clone(),
-            model_path: model.display().to_string(),
-            kind: ModelKind::Image,
-        })
-        .map_err(|error| error.to_string())?;
-    if jobs.stopped() {
-        return Err("cancelado".to_owned());
+    let ctx = RenderCtx {
+        app,
+        database,
+        paths,
+        request,
+        model: &model,
+        limits: &limits,
+    };
+    match ctx.run(backend, &bins) {
+        Ok(image) => Ok(image),
+        Err(error) if error.contains("cancelado") => Err(error),
+        Err(error) => {
+            if fallback::is_native_crash(&error) {
+                fallback::wait_vram_release();
+                if let Some(next) = fallback::retry_backend(backend, &bins)
+                    && let Ok(image) = ctx.run(next, &bins)
+                {
+                    return Ok(image);
+                }
+                fallback::wait_vram_release();
+            }
+            Err(config::remember_fail(
+                paths,
+                &error,
+                &request.model_id,
+                backend,
+                &model,
+                &request.family,
+            ))
+        }
     }
-    let folder = output::item_directory(&output::today_dir(&output_root()), &request.prompt);
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let seed = request.seed.unwrap_or_else(random_seed);
-    let mut last_path = String::new();
-    let mut saved = Vec::new();
-    let mut images = Vec::new();
-    for index in 0..limits.count {
-        let file = format!("imagem_{:02}.png", index + 1);
-        let output = folder.join(&file);
+}
+
+struct RenderCtx<'a> {
+    app: &'a AppHandle,
+    database: &'a Database,
+    paths: &'a AppPaths,
+    request: &'a GenerateRequest,
+    model: &'a Path,
+    limits: &'a Limits,
+}
+
+impl RenderCtx<'_> {
+    fn run(&self, backend: &str, bins: &SdBinaries) -> Result<GeneratedImage, String> {
+        let jobs = self.app.state::<crate::live_job::LiveJobs>();
         if jobs.stopped() {
-            break;
+            return Err("cancelado".to_owned());
         }
-        let image_seed = seed.saturating_add(i64::from(index));
-        let started = Instant::now();
-        match render_one(app, &worker, request, &limits, &output, image_seed, index) {
-            Ok(()) => {}
-            Err(error) if error.contains("cancelado") => break,
-            Err(error) => return Err(error),
-        }
-        let metadata = metadata_for(request, backend, &limits, image_seed, &file, started);
-        output::embed_metadata(&output, &metadata)?;
-        database
-            .record_generation(&record_of(&metadata, &output))
+        let cli = binary_for(bins, backend).ok_or("sd-cli ausente")?;
+        let cli_path = cli.display().to_string();
+        let worker = WorkerProcess::spawn_with(
+            &worker_binary()?,
+            "ok",
+            &[
+                ("VOXEL_SD_CLI", cli_path.as_str()),
+                ("VOXEL_IMAGE_BACKEND", backend),
+            ],
+            Duration::from_mins(3),
+        )
+        .map_err(|error| error.to_string())?;
+        worker
+            .load_model(&LoadModelRequest {
+                model_id: self.request.model_id.clone(),
+                model_path: self.model.display().to_string(),
+                kind: ModelKind::Image,
+            })
             .map_err(|error| error.to_string())?;
-        if index == 0 {
-            crate::caption::schedule(app, database, paths, &request.prompt);
+        if jobs.stopped() {
+            return Err("cancelado".to_owned());
         }
-        let path = output.display().to_string();
-        let _ = app.emit(
-            "generation://progress",
-            GenerationProgress {
-                step: limits.steps,
-                total: limits.steps,
-                preview: preview_base64(&output),
+        self.render_images(backend, &worker)
+    }
+
+    fn render_images(
+        &self,
+        backend: &str,
+        worker: &WorkerProcess,
+    ) -> Result<GeneratedImage, String> {
+        let jobs = self.app.state::<crate::live_job::LiveJobs>();
+        let folder =
+            output::item_directory(&output::today_dir(&output_root()), &self.request.prompt);
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let seed = self.request.seed.unwrap_or_else(random_seed);
+        let mut last_path = String::new();
+        let mut saved = Vec::new();
+        let mut images = Vec::new();
+        for index in 0..self.limits.count {
+            let file = format!("imagem_{:02}.png", index + 1);
+            let output = folder.join(&file);
+            if jobs.stopped() {
+                break;
+            }
+            let image_seed = seed.saturating_add(i64::from(index));
+            let started = Instant::now();
+            match render_one(
+                self.app,
+                worker,
+                self.request,
+                self.limits,
+                &output,
+                image_seed,
                 index,
-                count: limits.count,
-                ready: true,
-                path: Some(path.clone()),
-                seed: Some(image_seed),
-            },
-        );
-        last_path.clone_from(&path);
-        images.push(GeneratedFile {
-            path,
-            seed: image_seed,
-        });
-        saved.push(metadata);
-        output::write_metadata(&folder, &saved)?;
+            ) {
+                Ok(()) => {}
+                Err(error) if error.contains("cancelado") => break,
+                Err(error) => return Err(error),
+            }
+            let metadata = metadata_for(
+                self.request,
+                backend,
+                self.limits,
+                image_seed,
+                &file,
+                started,
+            );
+            output::embed_metadata(&output, &metadata)?;
+            self.database
+                .record_generation(&record_of(&metadata, &output))
+                .map_err(|error| error.to_string())?;
+            if index == 0 {
+                crate::caption::schedule(self.app, self.database, self.paths, &self.request.prompt);
+            }
+            let path = output.display().to_string();
+            let _ = self.app.emit(
+                "generation://progress",
+                GenerationProgress {
+                    step: self.limits.steps,
+                    total: self.limits.steps,
+                    preview: preview_base64(&output),
+                    index,
+                    count: self.limits.count,
+                    ready: true,
+                    path: Some(path.clone()),
+                    seed: Some(image_seed),
+                },
+            );
+            last_path.clone_from(&path);
+            images.push(GeneratedFile {
+                path,
+                seed: image_seed,
+            });
+            saved.push(metadata);
+            output::write_metadata(&folder, &saved)?;
+        }
+        let _ = worker.unload();
+        if images.is_empty() {
+            return Err("cancelado".to_owned());
+        }
+        Ok(GeneratedImage {
+            path: last_path,
+            seed,
+            model_id: self.request.model_id.clone(),
+            images,
+        })
     }
-    // Solta o modelo 2D enquanto o processo ainda está vivo. A malha só começa depois.
-    let _ = worker.unload();
-    if images.is_empty() {
-        return Err("cancelado".to_owned());
-    }
-    Ok(GeneratedImage {
-        path: last_path,
-        seed,
-        model_id: request.model_id.clone(),
-        images,
-    })
 }
 
 struct Limits {
@@ -507,90 +587,4 @@ fn preview_base64(path: &Path) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{backend_choice, restore_backend, set_backend};
-    use crate::db::Database;
-
-    #[test]
-    fn a_escolha_manual_vence_e_a_restauracao_volta_ao_setup() {
-        let database = Database::open_in_memory().unwrap();
-        database.migrate().unwrap();
-        database.set_setup_flag("recommended", "vulkan").unwrap();
-        assert_eq!(backend_choice(&database).unwrap().current, "vulkan");
-        let chosen = set_backend(&database, "cpu").unwrap();
-        assert_eq!(chosen.current, "cpu");
-        assert_eq!(chosen.recommended.as_deref(), Some("vulkan"));
-        assert!(set_backend(&database, "metal").is_err());
-        assert_eq!(restore_backend(&database).unwrap().current, "vulkan");
-    }
-
-    #[test]
-    fn o_perfil_define_os_passos_e_o_modelo_resolvido_existe() {
-        let database = Database::open_in_memory().unwrap();
-        database.migrate().unwrap();
-        database.set_setup_flag("profile", "minimo").unwrap();
-        assert_eq!(super::generation_defaults(&database).steps, 20);
-        database.set_setup_flag("profile", "intermediario").unwrap();
-        assert_eq!(super::generation_defaults(&database).steps, 25);
-
-        let root = std::env::temp_dir().join(format!("voxel-model-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let data = root.join("data");
-        let models = data.join("models");
-        std::fs::create_dir_all(&models).unwrap();
-        let file = models.join("local.safetensors");
-        std::fs::write(&file, "peso").unwrap();
-        let bins = crate::probe::SdBinaries {
-            vulkan: None,
-            rocm: None,
-            cuda: None,
-            cpu: None,
-            model: None,
-        };
-        let resolved = super::resolve_model(&models, "local.safetensors", &bins).unwrap();
-        assert_eq!(resolved, file);
-        assert!(super::resolve_model(&models, "ausente", &bins).is_err());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_proporcao_entra_na_grade_de_64() {
-        let mut request = super::GenerateRequest {
-            prompt: "teste".to_owned(),
-            negative_prompt: None,
-            model_id: "sd15".to_owned(),
-            width: 1024,
-            height: 576,
-            steps: 20,
-            cfg: 7.0,
-            seed: None,
-            count: 1,
-            mode: String::new(),
-            strength: 0.75,
-            source_path: None,
-            mask_png: None,
-            backend: String::new(),
-        };
-        let wide = super::limits_of(&request);
-        assert_eq!((wide.width, wide.height), (1024, 576));
-        request.width = 576;
-        request.height = 1024;
-        let tall = super::limits_of(&request);
-        assert_eq!((tall.width, tall.height), (576, 1024));
-        request.width = 288;
-        request.height = 4_000;
-        let snapped = super::limits_of(&request);
-        assert_eq!((snapped.width, snapped.height), (320, 1024));
-        request.count = 12;
-        assert_eq!(super::limits_of(&request).count, 12);
-        request.count = 0;
-        assert_eq!(super::limits_of(&request).count, 1);
-    }
-
-    #[test]
-    fn a_previa_da_edicao_entra_mesmo_com_outro_total() {
-        assert!(super::keep_step(20, 20, false));
-        assert!(super::keep_step(15, 20, true));
-        assert!(!super::keep_step(4, 20, false));
-    }
-}
+mod tests;

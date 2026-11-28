@@ -89,6 +89,7 @@ impl QueueExecutor for LiveExecutor<'_> {
                 source_path: None,
                 mask_png: None,
                 backend: String::new(),
+                family: String::new(),
             },
         )?;
         Ok(image

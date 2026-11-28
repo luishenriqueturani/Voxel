@@ -540,6 +540,52 @@ O core tenta reconhecer padrões conhecidos na saída do worker para dar uma men
 
 Essa tabela é dado testável e cresce com novos casos reais.
 
+### 8.4 Pesquisa de erro sob ação do usuário [Sugestão]
+
+O modelo que resume o prompt (GGUF leve ou Ollama) **não pesquisa a web**. Ele só completa texto. Ollama e `llama-cli` não têm permissão de rede por padrão; quem busca é o próprio Voxel, se o usuário pedir.
+
+Isso não quebra o princípio 4 se for **explícito e sem prompt/imagem**: a rede já existe para o Hub. O clique envia um resumo técnico (GPU, ISA, versões, sinal, trecho do stderr), nunca o prompt nem o arquivo gerado.
+
+Três níveis, cada um útil sozinho:
+
+| Nível | O que faz | Rede | LLM | Quando |
+| --- | --- | --- | --- | --- |
+| 0 | Monta a consulta e abre o navegador | Só o browser do usuário | Não | Fase 5, no modal e no diagnóstico |
+| 1 | O Voxel busca e lista títulos + links no modal | HTTP de busca, sem chave | Não | Depois da 1.0 |
+| 2 | O modelo local lê os trechos e escreve causa + ação | HTTP de busca + páginas | Sim, o mesmo da legenda, com mais tokens | Depois da 1.0 |
+
+**Consulta.** Hardware (`detect()`), pacotes se existirem (`rocm-core`, `hip-runtime-amd`, kernel), backend, sinal, 8–12 linhas do stderr, classificação já existente (`native-crash`, OOM, ISA). Exemplo: `ROCm 10.1 hip-runtime-amd CachyOS RX 7600 gfx1102 SIGSEGV libamdhip64`.
+
+**Nível 0.** Botão **Pesquisar este erro** no modal. Confirmação curta. `xdg-open` numa busca (DuckDuckGo ou similar). Se não houver browser, copia a consulta. Cobre o caso do HIP 10.1 no CachyOS sem o Voxel baixar página nenhuma.
+
+**Nível 1.** O core faz a busca, corta HTML, mostra 3–5 resultados com título, fonte e link. Timeout curto, tamanho limitado, sem cookies. Sem rede: volta ao nível 0.
+
+**Nível 2.** Reusa `caption.rs` (GGUF / Ollama / `VOXEL_CAPTION_CMD`) com instrução própria e teto maior (~400 tokens). O modelo **não** chama ferramenta: recebe o log resumido + os trechos e devolve JSON interno (`causa`, `driver`, `acao`, `confianca`). Sem modelo de texto, o modal fica no nível 1. Modelos de 1B alucinam; preferir o Ollama do usuário se for ≥3B, senão só listar fontes.
+
+**Privacidade.** Nada automático. Texto do diálogo: o que sai da máquina. Sem telemetria. Sem conta. Cache opcional do parecer em `~/.local/state/voxel/debug/` ao lado do `erro_*.log`.
+
+**O que não é.** Não substitui a tabela 8.3 (OOM, ISA, sinal) nem as checagens locais da §8.5. Não instala pacote nem edita `pacman.conf`. A ação corretiva (trocar `hip-runtime-amd` para `extra/`, voltar ao Vulkan) o usuário confirma.
+
+### 8.5 Checagens locais de configuração [Sugestão]
+
+Antes de procurar driver na web, o Voxel confere se o pedido **bate com o arquivo**. Isso já existe em parte (`missing_parts`, LoRA sem base, modal de família sem preset) e precisa virar uma passagem só, sem rede e sem LLM.
+
+A família efetiva sai do disco (cabeçalho GGUF/`modelspec.architecture`, pastas `transformer/`+`text_encoder`, nomes `double_blocks` do Flux, `qwen_image*`). O preset gravado pelo usuário (`sd15` / `sdxl` / `flux` / `qwen`) é a intenção. Se os dois divergem, o Voxel avisa **antes** de chamar o `sd-cli`.
+
+| Checagem | Exemplo | Quando | Ação |
+| --- | --- | --- | --- |
+| Família do arquivo ≠ família do preset | Qwen Image com preset Flux (T5/CLIP-L no lugar do LLM) | Antes de gerar | Bloquear e abrir o modal de família, com o valor lido do arquivo pré-selecionado |
+| Partes obrigatórias ausentes | Transformer Qwen sem VAE/LLM; Flux sem T5 | Já hoje no worker | Manter o 400; repetir o texto no modal da home |
+| LoRA sem modelo-base | LoRA Qwen sozinho | Já hoje | Manter |
+| Amostragem vs família | `euler_a` num modelo FLOW (Qwen/Moss/Flux) | Antes de gerar | Trocar para o sampler da família ou avisar |
+| Backend vs binário | ROCm escolhido, `sd-cli` HIP ausente | Antes de gerar | Recusar com “use Vulkan” ou o binário que existe |
+| Layout vs flags | Qwen com `--clip_l`/`--t5xxl`; SD 1.5 com `--llm` | No worker | Não montar o argv da outra família |
+| Backend vs o que a placa faz | ROCm depois de SIGSEGV 11, Vulkan livre | Depois de falhar | Já há fallback para Vulkan; o modal diz que a config do modelo estava certa |
+
+O parecer no modal, sem pesquisa: “Este arquivo é Qwen Image 2.1. O preset está como Flux. Os flags T5/CLIP não servem. Corrija a família e gere de novo.” Só se família, partes e backend baterem é que o botão da §8.4 faz sentido.
+
+Testes: um safetensors/GGUF de cada família com o preset errado; um Qwen completo com preset Qwen (passa); um transformer Flux sem T5 (já coberto por `missing_parts`).
+
 ---
 
 ## 9. Modelos de IA candidatos

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GenerationParams } from "../components/layout/PromptPanel";
 import {
   explicitBackend,
+  isModelFamily,
   onPresetRequest,
   paramsForRun,
   presetFor,
@@ -60,5 +61,11 @@ describe("preset do modelo", () => {
     );
     expect(presetFor("peso.safetensors")?.family).toBe("qwen");
     expect(explicitBackend("peso.safetensors")).toBeNull();
+  });
+
+  it("reconhece as famílias do preset", () => {
+    expect(isModelFamily("qwen")).toBe(true);
+    expect(isModelFamily("flux")).toBe(true);
+    expect(isModelFamily("desconhecida")).toBe(false);
   });
 });

@@ -14,16 +14,21 @@ export type ModelPreset = {
   backend: ImageBackendId;
 };
 
+export type PresetAsk = {
+  family?: ModelFamily;
+  reason?: "mismatch" | "missing";
+};
+
 const STORAGE_KEY = "voxel.modelPresets";
 
 const MEASURED: Record<string, ModelPreset> = {
   sd15: { family: "sd15", resolution: 512, steps: 20, cfg: 7, backend: "vulkan" },
 };
 
-let ask: (() => void) | null = null;
+let ask: ((hint?: PresetAsk) => void) | null = null;
 let queued: ModelPreset | null = null;
 
-export function onPresetRequest(listener: () => void): () => void {
+export function onPresetRequest(listener: (hint?: PresetAsk) => void): () => void {
   ask = listener;
   return () => {
     if (ask === listener) {
@@ -32,8 +37,12 @@ export function onPresetRequest(listener: () => void): () => void {
   };
 }
 
-export function requestPreset(): void {
-  ask?.();
+export function requestPreset(hint?: PresetAsk): void {
+  ask?.(hint);
+}
+
+export function isModelFamily(value: string): value is ModelFamily {
+  return MODEL_FAMILIES.some((family) => family === value);
 }
 
 export function queuePreset(preset: ModelPreset): void {

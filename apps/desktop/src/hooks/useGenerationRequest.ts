@@ -9,6 +9,7 @@ import {
 import type { GenerationParams, OutputMode } from "../components/layout/PromptPanel";
 import { rememberRun } from "../lib/debugReport";
 import { blankEdit, canStartEdit, type EditPayload, generationRequest } from "../lib/edit";
+import { blockIfBadConfig } from "../lib/generationGate";
 import { applyEditResult } from "../lib/imageVersions";
 import {
   type MeshOrigin,
@@ -283,10 +284,13 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
           return;
         }
         const backend = backendFor(modelId, onImageBackend);
-        generatingRef.current = true;
-        setWaitingEnvironment(true);
-        setMeshFiles(null);
         void (async () => {
+          if (await blockIfBadConfig(modelId, backend ?? imageBackend, reportFailure)) {
+            return;
+          }
+          generatingRef.current = true;
+          setWaitingEnvironment(true);
+          setMeshFiles(null);
           try {
             await prepareEnvironment();
             setWaitingEnvironment(false);
@@ -306,6 +310,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
                 seed,
                 blankEdit,
                 backend,
+                presetFor(modelId)?.family,
               ),
               (progress) => {
                 setFrame((current) => frameFrom(progress, current));
@@ -352,75 +357,89 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
       const backend = backendFor(modelId, onImageBackend);
       const editing = edit.mode === "vary" || edit.mode === "inpaint";
       const sourceIndex = slideIndex;
-      holdEdit();
-      generatingRef.current = true;
-      setGenerating(true);
-      setPendingPrompt(prompt);
-      setMeshFiles(null);
-      if (edit.mode !== "vary" && edit.mode !== "inpaint") {
-        setSlides([]);
-        setSlideIndex(0);
-      }
-      setFrame(null);
-      const seed = chosenSeed(params.seed, seedOverride);
-      noteRun(modelId, backend ?? imageBackend, outputMode, edit.mode, runParams, seed);
-      void generateImage(
-        generationRequest(prompt, negativePrompt, modelId, runParams, seed, edit, backend),
-        (progress) => {
-          setFrame((current) => frameFrom(progress, current));
-          if (progress.ready) {
+      void (async () => {
+        if (await blockIfBadConfig(modelId, backend ?? imageBackend, reportFailure)) {
+          return;
+        }
+        holdEdit();
+        generatingRef.current = true;
+        setGenerating(true);
+        setPendingPrompt(prompt);
+        setMeshFiles(null);
+        if (edit.mode !== "vary" && edit.mode !== "inpaint") {
+          setSlides([]);
+          setSlideIndex(0);
+        }
+        setFrame(null);
+        const seed = chosenSeed(params.seed, seedOverride);
+        noteRun(modelId, backend ?? imageBackend, outputMode, edit.mode, runParams, seed);
+        await generateImage(
+          generationRequest(
+            prompt,
+            negativePrompt,
+            modelId,
+            runParams,
+            seed,
+            edit,
+            backend,
+            presetFor(modelId)?.family,
+          ),
+          (progress) => {
+            setFrame((current) => frameFrom(progress, current));
+            if (progress.ready) {
+              setHistoryRevision((current) => current + 1);
+            }
+            if (
+              !editing &&
+              progress.ready &&
+              progress.preview &&
+              progress.path &&
+              typeof progress.seed === "number"
+            ) {
+              const slide = {
+                src: imageSrc(progress.preview),
+                path: progress.path,
+                seed: progress.seed,
+              };
+              const index = progress.index ?? 0;
+              setSlides((current) => {
+                const next = current.slice();
+                next[index] = slide;
+                return next;
+              });
+              setSlideIndex(index);
+            }
+          },
+        )
+          .then((image) => {
+            if (image === null || image.images.length === 0) {
+              return;
+            }
+            if (editing) {
+              commitEdit();
+              setSlides((current) => applyEditResult(current, sourceIndex, image.images).slides);
+              setSlideIndex(sourceIndex);
+            } else {
+              setSlides(image.images);
+              setSlideIndex(image.images.length - 1);
+            }
             setHistoryRevision((current) => current + 1);
-          }
-          if (
-            !editing &&
-            progress.ready &&
-            progress.preview &&
-            progress.path &&
-            typeof progress.seed === "number"
-          ) {
-            const slide = {
-              src: imageSrc(progress.preview),
-              path: progress.path,
-              seed: progress.seed,
-            };
-            const index = progress.index ?? 0;
-            setSlides((current) => {
-              const next = current.slice();
-              next[index] = slide;
-              return next;
-            });
-            setSlideIndex(index);
-          }
-        },
-      )
-        .then((image) => {
-          if (image === null || image.images.length === 0) {
-            return;
-          }
-          if (editing) {
-            commitEdit();
-            setSlides((current) => applyEditResult(current, sourceIndex, image.images).slides);
-            setSlideIndex(sourceIndex);
-          } else {
-            setSlides(image.images);
-            setSlideIndex(image.images.length - 1);
-          }
-          setHistoryRevision((current) => current + 1);
-        })
-        .catch((error: unknown) => {
-          if (isCancelled(error)) {
-            setHistoryRevision((current) => current + 1);
-            restoreEdit();
-            return;
-          }
-          reportFailure(error);
-        })
-        .finally(() => {
-          discardEdit();
-          generatingRef.current = false;
-          setGenerating(false);
-          setPendingPrompt(null);
-        });
+          })
+          .catch((error: unknown) => {
+            if (isCancelled(error)) {
+              setHistoryRevision((current) => current + 1);
+              restoreEdit();
+              return;
+            }
+            reportFailure(error);
+          })
+          .finally(() => {
+            discardEdit();
+            generatingRef.current = false;
+            setGenerating(false);
+            setPendingPrompt(null);
+          });
+      })();
     },
     [
       commitEdit,

@@ -217,6 +217,8 @@
     "title": "Model preset",
     "family": "Family",
     "pending": "Generation waits for this file's family and backend.",
+    "mismatch": "This file is {{family}}. The preset is {{preset}}. The other family's flags do not apply.",
+    "detected": "Family read from the file: {{family}}.",
     "save": "Save",
     "saveAndGenerate": "Save and generate",
     "families": {
@@ -371,6 +373,7 @@
     "understand": "I understand this model may not run on this computer.",
     "cancel": "Cancel",
     "architecture": "Architecture: {{name}}",
+    "path": "Disk: {{path}}",
     "recommended": "Recommended",
     "downloaded": "Downloaded",
     "downloadedEmpty": "No downloaded models.",
@@ -411,8 +414,7 @@
       "cpu_slow": "Slow, it will use the CPU.",
       "experimental_attention": "On ROCm, experimental attention is required.",
       "unproven_vram": "Not measured below {{proven}}. {{available}} available."
-    },
-    "path": "Disk: {{path}}"
+    }
   },
   "error": {
     "title": "Generation failed",
@@ -424,6 +426,11 @@
     "close": "Close",
     "restore": "Return to recommended",
     "dismiss": "Dismiss the message",
+    "configOk": "The model configuration was correct.",
+    "search": "Search this error",
+    "searchConfirm": "Search opens the browser with GPU, driver and the error snippet. It does not send the prompt or the image.",
+    "searchOpen": "Open search",
+    "searchCopied": "Query copied",
     "summary": {
       "incompatibleKernel": "The generation process was stopped by the GPU driver while decoding the image.",
       "outOfMemory": "The generation ran out of video memory. It can be tried again with a lighter configuration.",

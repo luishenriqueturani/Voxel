@@ -6,25 +6,28 @@ import type { MeshOrigin, MeshPick, MeshView } from "../../lib/meshViews";
 import {
   explicitBackend,
   isImageBackend,
+  isModelFamily,
   type ModelPreset,
   onPresetRequest,
+  type PresetAsk,
   presetFor,
   queuePreset,
   savePreset,
 } from "../../lib/modelPreset";
 import { pickReferenceImage } from "../../native/background";
 import type { ImageVersion } from "../../native/generation";
+import { inspectGeneration } from "../../native/generation";
 import type { GalleryItem, PromptEntry } from "../../native/history";
 import { pickMeshImages } from "../../native/mesh";
 import type { PromptTemplate } from "../../native/templates";
 import { Button } from "../ui/button";
-import { PromptTemplateSelect } from "./PromptTemplateSelect";
 import { GalleryView } from "./GalleryView";
 import { ImageViewer } from "./ImageViewer";
 import { MaskEditor } from "./MaskEditor";
 import { MeshViewPicker } from "./MeshViewPicker";
 import { ModelPresetDialog } from "./ModelPresetDialog";
 import { type GenerationParams, type OutputMode, PromptPanel } from "./PromptPanel";
+import { PromptTemplateSelect } from "./PromptTemplateSelect";
 
 type WorkspaceModel = { id: string; name: string };
 
@@ -192,6 +195,7 @@ export function WorkspaceView({
   const [maskPng, setMaskPng] = useState<string | null>(null);
   const [mosaic, setMosaic] = useState(false);
   const [presetMode, setPresetMode] = useState<"edit" | "generate" | null>(null);
+  const [presetAsk, setPresetAsk] = useState<PresetAsk | null>(null);
   const seenSource = useRef(sourcePath);
   if (seenSource.current !== sourcePath) {
     seenSource.current = sourcePath;
@@ -230,20 +234,39 @@ export function WorkspaceView({
       setShowGallery(false);
     }
   }, [historyRevision]);
-  useEffect(() => onPresetRequest(() => setPresetMode("generate")), []);
+  useEffect(
+    () =>
+      onPresetRequest((hint) => {
+        setPresetAsk(hint ?? null);
+        setPresetMode("generate");
+      }),
+    [],
+  );
   function startGenerate() {
     const fromImages = outputMode === "3d" && meshOrigin === "images";
     if (!fromImages && presetFor(modelId) === null) {
+      setPresetAsk(null);
       setPresetMode("generate");
+      void inspectGeneration(modelId, "", imageBackend)
+        .then((check) => {
+          if (check?.family !== undefined && check.family !== null && isModelFamily(check.family)) {
+            setPresetAsk({ family: check.family, reason: "missing" });
+          }
+        })
+        .catch(() => undefined);
       return;
     }
     onGenerate();
+  }
+  function closePreset() {
+    setPresetAsk(null);
+    setPresetMode(null);
   }
   function commitPreset(preset: ModelPreset) {
     savePreset(modelId, preset);
     onImageBackendChange?.(preset.backend);
     const generate = presetMode === "generate";
-    setPresetMode(null);
+    closePreset();
     if (generate) {
       queuePreset(preset);
       onGenerate();
@@ -251,8 +274,9 @@ export function WorkspaceView({
   }
   const storedPreset = presetFor(modelId);
   const currentBackend = isImageBackend(imageBackend) ? imageBackend : "vulkan";
+  const askedFamily = presetAsk?.family;
   const presetDraft: ModelPreset = {
-    family: storedPreset?.family ?? "sd15",
+    family: askedFamily ?? storedPreset?.family ?? "sd15",
     resolution:
       storedPreset?.resolution ??
       (params.resolution === 768 || params.resolution === 1024 ? params.resolution : 512),
@@ -260,6 +284,15 @@ export function WorkspaceView({
     cfg: storedPreset?.cfg ?? params.cfg,
     backend: explicitBackend(modelId) ?? currentBackend,
   };
+  const presetHint =
+    presetAsk?.reason === "mismatch" && askedFamily !== undefined
+      ? t("preset.mismatch", {
+          family: t(`preset.families.${askedFamily}`),
+          preset: t(`preset.families.${storedPreset?.family ?? "sd15"}`),
+        })
+      : presetAsk?.reason === "missing" && askedFamily !== undefined
+        ? t("preset.detected", { family: t(`preset.families.${askedFamily}`) })
+        : null;
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="flex min-h-0 w-80 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
@@ -315,7 +348,10 @@ export function WorkspaceView({
             onRestoreHistory(entry);
           }}
           onGenerate={startGenerate}
-          onEditPreset={() => setPresetMode("edit")}
+          onEditPreset={() => {
+            setPresetAsk(null);
+            setPresetMode("edit");
+          }}
           onCancel={onCancel}
           onImageDrop={onImageDrop}
         />
@@ -405,7 +441,8 @@ export function WorkspaceView({
           modelName={models.find((model) => model.id === modelId)?.name ?? modelId}
           initial={presetDraft}
           pending={presetMode === "generate"}
-          onCancel={() => setPresetMode(null)}
+          hint={presetHint}
+          onCancel={closePreset}
           onSave={commitPreset}
         />
       ) : null}

@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { adviceFromLog, queryFromLog, searchUrl } from "../../lib/errorSearch";
 import { recordDebug } from "../../native/debugReport";
+import { openWebUrl } from "../../native/files";
 import { Button } from "../ui/button";
 
 type ErrorModalProps = {
@@ -26,10 +28,15 @@ export function ErrorModal({
 }: ErrorModalProps) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLElement>(null);
+  const [searchStep, setSearchStep] = useState<"idle" | "confirm" | "copied">("idle");
+  const advice = adviceFromLog(log);
+  const query = queryFromLog(log);
+  const canSearch = query !== null;
 
   useEffect(() => {
     dialogRef.current?.focus();
     void recordDebug(summary, log);
+    setSearchStep("idle");
   }, [log, summary]);
 
   useEffect(() => {
@@ -41,6 +48,23 @@ export function ErrorModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
+  async function openSearch() {
+    if (query === null) {
+      return;
+    }
+    try {
+      await openWebUrl(searchUrl(query));
+      setSearchStep("idle");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(query);
+        setSearchStep("copied");
+      } catch {
+        setSearchStep("idle");
+      }
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
@@ -63,6 +87,9 @@ export function ErrorModal({
             {t("error.title")}
           </h2>
           <p>{summary}</p>
+          {advice === "ok" ? <p>{t("error.configOk")}</p> : null}
+          {advice !== null && advice !== "ok" ? <p>{advice}</p> : null}
+          {searchStep === "confirm" && query !== null ? <p>{t("error.searchConfirm")}</p> : null}
         </div>
         <section
           aria-label={t("error.log")}
@@ -82,6 +109,14 @@ export function ErrorModal({
           </Button>
           {onRestoreRecommended ? (
             <Button onClick={onRestoreRecommended}>{t("error.restore")}</Button>
+          ) : null}
+          {canSearch && searchStep !== "confirm" ? (
+            <Button variant="ghost" onClick={() => setSearchStep("confirm")}>
+              {searchStep === "copied" ? t("error.searchCopied") : t("error.search")}
+            </Button>
+          ) : null}
+          {searchStep === "confirm" ? (
+            <Button onClick={() => void openSearch()}>{t("error.searchOpen")}</Button>
           ) : null}
           <Button variant="ghost" onClick={onClose}>
             {t("error.close")}

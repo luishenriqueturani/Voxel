@@ -67,6 +67,7 @@ export function generationRequest(
   seed: number | null,
   edit: EditPayload,
   backend?: string,
+  family?: string,
 ): GenerationRequest {
   const image = requestImage(edit);
   return {
@@ -84,6 +85,7 @@ export function generationRequest(
     sourcePath: image.sourcePath,
     maskPng: edit.mode === "inpaint" ? edit.maskPng : null,
     ...(backend === undefined || backend === "" ? {} : { backend }),
+    ...(family === undefined || family === "" ? {} : { family }),
   };
 }
 
