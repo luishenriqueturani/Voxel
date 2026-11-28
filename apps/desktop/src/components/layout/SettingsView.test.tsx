@@ -39,6 +39,9 @@ describe("configurações de hardware", () => {
     expect(screen.getByRole("button", { name: "Hardware" }).closest(".overflow-y-auto")).toBe(
       nav.querySelector(".overflow-y-auto"),
     );
+    for (const section of ["Geral", "Hardware", "Modelos", "Ambiente 3D", "Execução", "Logs"]) {
+      expect(screen.getByRole("button", { name: section }).querySelector("svg")).not.toBeNull();
+    }
     expect(screen.getByText("Recomendado pelo setup: Vulkan")).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Backend de imagem" }), "cpu");
     expect(onImageBackendChange).toHaveBeenCalledWith("cpu");

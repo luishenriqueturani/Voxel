@@ -1,4 +1,13 @@
-import { ChevronLeft } from "lucide-react";
+import {
+  Box,
+  Boxes,
+  ChevronLeft,
+  Cpu,
+  type LucideIcon,
+  Play,
+  ScrollText,
+  Settings,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { queuedDownloadIds, useDownloadQueue } from "../../downloads/DownloadProvider";
 import type { Theme } from "../../lib/preferences";
@@ -19,6 +28,15 @@ export const SETTING_SECTIONS = [
 ] as const;
 
 export type SettingSection = (typeof SETTING_SECTIONS)[number];
+
+const SECTION_ICONS: Record<SettingSection, LucideIcon> = {
+  general: Settings,
+  hardware: Cpu,
+  models: Boxes,
+  environment: Box,
+  execution: Play,
+  logs: ScrollText,
+};
 
 type SettingsViewProps = {
   section: SettingSection;
@@ -85,17 +103,21 @@ export function SettingsView({
           </Button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
-          {SETTING_SECTIONS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-current={item === section ? "page" : undefined}
-              onClick={() => onSectionChange(item)}
-              className="rounded-md px-2 py-1.5 text-left text-sm hover:bg-zinc-200 aria-[current=page]:bg-zinc-200 dark:hover:bg-zinc-800 dark:aria-[current=page]:bg-zinc-800"
-            >
-              {t(`settings.sections.${item}`)}
-            </button>
-          ))}
+          {SETTING_SECTIONS.map((item) => {
+            const Icon = SECTION_ICONS[item];
+            return (
+              <button
+                key={item}
+                type="button"
+                aria-current={item === section ? "page" : undefined}
+                onClick={() => onSectionChange(item)}
+                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-zinc-200 aria-[current=page]:bg-zinc-200 dark:hover:bg-zinc-800 dark:aria-[current=page]:bg-zinc-800"
+              >
+                <Icon aria-hidden="true" size={16} className="shrink-0" />
+                {t(`settings.sections.${item}`)}
+              </button>
+            );
+          })}
         </div>
       </nav>
       <section
