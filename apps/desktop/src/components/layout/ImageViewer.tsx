@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { ImageStage } from "./ImageStage";
 import { MeshViewer } from "./MeshViewer";
 import { MosaicPreview } from "./MosaicPreview";
+import { WorkCard } from "./WorkCard";
 
 type ImageViewerProps = {
   src: string | null;
@@ -96,11 +97,11 @@ export function ImageViewer({
   const [triangles, setTriangles] = useState<number | null>(null);
   const [meshGeneration, setMeshGeneration] = useState(meshFiles?.glb ?? "");
   const [shownSrc, setShownSrc] = useState(src);
-  const [comparing, setComparing] = useState(false);
+  const [comparing, setComparing] = useState(() => previousSrc !== null || versionIndex > 0);
 
   if (src !== shownSrc) {
     setShownSrc(src);
-    setComparing(false);
+    setComparing(versionIndex > 0 || previousSrc !== null);
   }
 
   const shownMesh = meshFiles?.optimizedGlb || meshFiles?.glb || "";
@@ -114,7 +115,7 @@ export function ImageViewer({
   const viewingMesh = meshFiles !== null && showMesh;
   const previousVersion = versionIndex > 0 ? versions[versionIndex - 1] : undefined;
   const otherSrc = previousVersion?.src ?? (previousSrc || null);
-  const compareSrc = comparing ? otherSrc : null;
+  const compareSrc = comparing && !generating ? otherSrc : null;
   const canCompare = Boolean(otherSrc);
   const meshAddress = viewingMesh ? meshUrl(shownMesh) : null;
 
@@ -140,17 +141,26 @@ export function ImageViewer({
             compareSrc={compareSrc}
             onPercent={setPercent}
           >
-            {generating && images > 1 ? (
-              <p className="absolute top-3 left-3 z-10 rounded bg-black/70 px-3 py-1 text-sm text-white">
-                {t("generation.image", { image, images })}
-              </p>
+            {generating ? (
+              total > 0 ? (
+                <WorkCard step={step} total={total} image={image} images={images} />
+              ) : (
+                <Preparing />
+              )
             ) : null}
-            {generating && total === 0 ? <Preparing /> : null}
           </ImageStage>
         ) : (
-          <div className="flex flex-col items-center gap-1 text-sm text-zinc-500">
-            {generating && images > 1 ? <p>{t("generation.image", { image, images })}</p> : null}
-            <p>{generating ? t("generation.preparing") : t("main.empty")}</p>
+          <div className="relative flex h-full min-h-0 w-full flex-col items-center justify-center gap-1 text-sm text-zinc-500">
+            {generating && total > 0 ? (
+              <WorkCard step={step} total={total} image={image} images={images} />
+            ) : (
+              <>
+                {generating && images > 1 ? (
+                  <p>{t("generation.image", { image, images })}</p>
+                ) : null}
+                <p>{generating ? t("generation.preparing") : t("main.empty")}</p>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -218,10 +228,7 @@ export function ImageViewer({
               {t("viewer.compare")}
             </Button>
           ) : null}
-          {generating && images > 1 ? (
-            <p className="text-sm text-zinc-500">{t("generation.image", { image, images })}</p>
-          ) : null}
-          {total > 0 ? (
+          {generating ? null : total > 0 ? (
             <p className="text-sm text-zinc-500">{t("generation.step", { step, total })}</p>
           ) : null}
           {viewingMesh ? (

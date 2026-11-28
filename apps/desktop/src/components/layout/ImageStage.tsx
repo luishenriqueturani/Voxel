@@ -1,12 +1,13 @@
 import {
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { CompareSplit } from "./CompareSplit";
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
@@ -140,32 +141,7 @@ export function ImageStage({
         }}
       >
         {compareSrc ? (
-          <div className="absolute inset-0 grid grid-cols-2">
-            <figure className="relative min-h-0 min-w-0">
-              <figcaption className="absolute top-2 left-2 z-10 rounded bg-black/60 px-2 py-1 text-xs text-white">
-                {t("viewer.comparePrevious")}
-              </figcaption>
-              <img
-                alt={t("viewer.comparePrevious")}
-                draggable={false}
-                className="pointer-events-none h-full w-full object-contain select-none"
-                style={{ transform }}
-                src={compareSrc}
-              />
-            </figure>
-            <figure className="relative min-h-0 min-w-0 border-l border-zinc-700">
-              <figcaption className="absolute top-2 left-2 z-10 rounded bg-black/60 px-2 py-1 text-xs text-white">
-                {t("viewer.compareCurrent")}
-              </figcaption>
-              <img
-                alt={t("viewer.compareCurrent")}
-                draggable={false}
-                className="pointer-events-none h-full w-full object-contain select-none"
-                style={{ transform }}
-                src={src}
-              />
-            </figure>
-          </div>
+          <CompareSplit before={compareSrc} after={src} transform={transform} />
         ) : (
           <img
             alt={alt}

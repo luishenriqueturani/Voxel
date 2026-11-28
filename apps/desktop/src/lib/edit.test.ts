@@ -77,6 +77,9 @@ describe("generationRequest", () => {
       sourcePath: "/origem.png",
       maskPng: null,
       instruction: "",
+      upscaleStyle: "photo",
+      upscaleScale: 4,
+      upscaleFolder: null,
     });
     expect(upscale).toMatchObject({ mode: "new", sourcePath: null });
     expect(
@@ -86,6 +89,33 @@ describe("generationRequest", () => {
         sourcePath: "/origem.png",
         maskPng: null,
         instruction: "",
+        upscaleStyle: "photo",
+        upscaleScale: 4,
+        upscaleFolder: null,
+      }),
+    ).toBe(true);
+    expect(
+      canStartEdit({
+        mode: "upscale",
+        strength: 0.75,
+        sourcePath: null,
+        maskPng: null,
+        instruction: "",
+        upscaleStyle: "anime",
+        upscaleScale: 2,
+        upscaleFolder: "/tmp/sprites",
+      }),
+    ).toBe(true);
+    expect(
+      canStartEdit({
+        mode: "upscale",
+        strength: 0.75,
+        sourcePath: null,
+        maskPng: null,
+        instruction: "",
+        upscaleStyle: "photo",
+        upscaleScale: 4,
+        upscaleFolder: null,
       }),
     ).toBe(false);
   });

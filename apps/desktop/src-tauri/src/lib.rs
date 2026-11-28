@@ -23,6 +23,7 @@ mod queue_run;
 mod setup;
 mod status;
 mod templates;
+mod upscale;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -38,6 +39,7 @@ use paths::AppPaths;
 use probe::discover;
 use setup::{SetupChoices, SetupConfirmation, SetupSnapshot};
 use tauri::{AppHandle, Emitter, Manager, State};
+use upscale::upscale_images;
 use voxel_logging::{AppLog, DEFAULT_RETENTION_DAYS};
 use voxel_models::{Catalog, Kind};
 
@@ -72,6 +74,7 @@ pub fn run() {
             generation_defaults,
             open_edit_image,
             remove_background,
+            upscale_images,
             list_recent_prompts,
             has_older_prompts,
             list_older_prompts,

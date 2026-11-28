@@ -5,6 +5,7 @@ import { blankEdit } from "../lib/edit";
 import type { GalleryImage } from "../native/generation";
 import { generateImage } from "../native/generation";
 import { meshFromImage } from "../native/mesh";
+import { upscaleImages } from "../native/upscale";
 import { useGenerationRequest } from "./useGenerationRequest";
 
 vi.mock("../native/generation", () => ({
@@ -17,6 +18,10 @@ vi.mock("../native/generation", () => ({
 vi.mock("../native/mesh", () => ({
   meshFromImage: vi.fn(),
   meshOptimize: () => null,
+}));
+
+vi.mock("../native/upscale", () => ({
+  upscaleImages: vi.fn(),
 }));
 
 const params: GenerationParams = {
@@ -254,5 +259,67 @@ describe("useGenerationRequest", () => {
       "/tmp/lado.png",
     ]);
     expect(meshFromImage).not.toHaveBeenCalled();
+  });
+
+  it("amplia a imagem aberta sem chamar o sd-cli", async () => {
+    const setSlides = vi.fn();
+    vi.mocked(upscaleImages).mockResolvedValue({
+      src: "data:image/png;base64,ccc",
+      path: "/tmp/frente_4x.png",
+      folder: false,
+      count: 1,
+      transparent: false,
+    });
+    const { result } = renderHook(() =>
+      useGenerationRequest({
+        generatingRef,
+        removing: false,
+        editRef: {
+          current: {
+            ...blankEdit,
+            mode: "upscale",
+            sourcePath: "/tmp/frente.png",
+            upscaleStyle: "photo",
+            upscaleScale: 4,
+          },
+        },
+        holdEdit: vi.fn(),
+        commitEdit: vi.fn(),
+        discardEdit: vi.fn(),
+        restoreEdit: vi.fn(),
+        setGenerating: vi.fn(),
+        setSlides,
+        setSlideIndex: vi.fn(),
+        setFrame: vi.fn(),
+        setHistoryRevision: vi.fn(),
+        params,
+        prompt: "",
+        negativePrompt: "",
+        modelId: "sd15",
+        reportFailure,
+        outputMode: "2d",
+        prepareEnvironment,
+        noteIntent,
+        setWaitingEnvironment: vi.fn(),
+        slides,
+        slideIndex: 0,
+      }),
+    );
+
+    act(() => {
+      result.current.request();
+    });
+
+    await waitFor(() => {
+      expect(upscaleImages).toHaveBeenCalledWith(
+        "/tmp/frente.png",
+        "photo",
+        4,
+        expect.any(Function),
+        null,
+      );
+    });
+    expect(generateImage).not.toHaveBeenCalled();
+    expect(setSlides).toHaveBeenCalled();
   });
 });

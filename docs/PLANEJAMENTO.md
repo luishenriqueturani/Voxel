@@ -28,7 +28,8 @@ Legenda usada neste documento:
 | Execução de filas | Impedir suspensão e ação ao terminar (notificar / suspender / desligar) |
 | Modelo incompatível | Download permitido somente após aviso e confirmação explícita |
 | Após a 1.0 | Rigging automático, API local/CLI |
-| Backlog | Importação CSV, wildcards, presets de estilo, LoRAs, upscale |
+| Backlog | Importação CSV, wildcards, presets de estilo, LoRAs |
+| Upscale | Real-ESRGAN via ncnn/Vulkan (MIT); imagem ou pasta; 2× e 4×; presets Foto/Anime (§4.6) |
 | Descartado | Estimativa de tempo (ETA), ordem de execução agrupada |
 
 ---
@@ -198,7 +199,33 @@ O arquivo original gerado é sempre preservado; o pós-processado é salvo ao la
 
 - **[Backlog]** Presets de estilo no painel.
 - **[Backlog]** LoRAs para manter um estilo consistente entre todos os assets de um jogo.
-- **[Backlog]** Upscale de imagens.
+
+### 4.6 Upscale [Ideia original]
+
+Não é um clone do Upscayl. O Upscayl (AGPL) mostra o caminho: Real-ESRGAN no **ncnn** com **Vulkan**, um arquivo ou uma pasta, escala 2×/4×. O Voxel faz o recorte útil disso, no mesmo espírito da remoção de fundo: ferramenta local, modelo no catálogo, processo filho.
+
+Pesquisa: `docs/pesquisa/upscale.md`.
+
+**Motor.** Binário `realesrgan-ncnn-vulkan` ([xinntao/Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), MIT). O app Upscayl e o `upscayl-ncnn` são AGPL e **não** entram no repositório. O core Rust dispara o processo, lê o progresso no stdout e grava o PNG. Vulkan, como o `sd-cli`; não usa PyTorch nem ROCm.
+
+**Entrada (essencial).** Uma imagem (a atual do painel, a da galeria, ou um arquivo do disco) **ou** uma pasta de imagens. PNG/JPEG/WebP na entrada; saída PNG ao lado do original (`nome_2x.png` / `nome_4x.png`). Pasta: subpasta `upscale_2x/` ou `upscale_4x/` dentro da escolhida, sem sobrescrever.
+
+**Escala (essencial).** Só **2×** e **4×**. 4× usa o modelo nativo. 2× usa modelo nativo quando o nome traz `x2`; senão faz 4× e reduz — o mesmo truque do Upscayl v2.8. Sem 3×, sem largura em pixels, sem “double upscale”.
+
+**Presets (simples).** Dois blocos, no visual já usado no painel:
+
+| Tipo | 2× | 4× |
+| --- | --- | --- |
+| Foto | `realesrgan-x4plus` + reduzir | `realesrgan-x4plus` |
+| Anime | `realesr-animevideov3-x2` | `realesr-animevideov3-x4` |
+
+Isso não é o backlog de “presets de estilo” do §4.5. São quatro combinações fixas, baixadas pelo gerenciador de modelos.
+
+**Onde na interface.** O bloco **Edição → Ampliar** pede tipo, 2×/4× e gera na imagem aberta. Além disso, escolher arquivo ou pasta (diálogo), para o caso de um lote de sprites sem passar pelo gerador. A fila de fluxos **não** entra neste corte.
+
+**O que fica de fora (de propósito).** TTA, double, GPU ID manual, compressão, EXIF, modelos custom em pasta solta, comparar lado a lado além do que a galeria já faz. Tile size fica automático; se faltar VRAM, o retry usa tile menor.
+
+**Encaixe.** O upscale espera a GPU livre (não mistura com `sd-cli` nem com o 3D). Modelos `.param`/`.bin` no catálogo, pasta de modelos do usuário, selo Vulkan. O original nunca é apagado.
 
 ---
 
@@ -617,7 +644,7 @@ Testes: um safetensors/GGUF de cada família com o preset errado; um Qwen comple
 ### 9.3 Auxiliares
 
 - **Remoção de fundo (ONNX):** BiRefNet, U²-Net/IS-Net e similares (verificar licenças; algumas variantes, como RMBG, são não comerciais).
-- **Upscale [Backlog]:** Real-ESRGAN.
+- **Upscale:** Real-ESRGAN no ncnn/Vulkan (MIT). Ver §4.6.
 - **Pós-processamento de malha:** decimação e limpeza (ex.: `meshoptimizer`, `trimesh`, `pymeshlab`).
 
 ### 9.4 Catálogo de modelos e checagem de compatibilidade
@@ -774,7 +801,8 @@ Voxel/
 
 - Rigging automático de personagens.
 - API local / CLI.
-- Itens do backlog: importação CSV, wildcards, presets de estilo, LoRAs, upscale.
+- Upscale de imagens (imagem ou pasta, 2×/4×, Foto/Anime) — §4.6.
+- Itens do backlog: importação CSV, wildcards, presets de estilo, LoRAs.
 
 ---
 
@@ -787,6 +815,7 @@ Voxel/
 | Tamanho dos downloads (PyTorch + modelos = vários GB) | Setup demorado | Ambiente Python só por intenção, downloads retomáveis, tamanhos visíveis |
 | Falta de VRAM ao alternar modelos 2D e 3D | Falhas na fila | Descarregar o modelo anterior entre etapas, retry com configurações leves |
 | Compilação difícil para outras pessoas | Pouca adoção | Comando único de build, README por distribuição, CI garantindo que compila |
+| Upscayl/upscayl-ncnn são AGPL | Contaminaria a licença MIT | Usar só `realesrgan-ncnn-vulkan` (MIT) como processo filho |
 | Ecossistema de modelos muda rápido | Catálogo desatualizado | Catálogo como dado versionado, atualizável sem nova versão do app |
 | Testar sem GPU no CI | Bugs só em hardware real | Worker falso que simula falhas + checklist de testes manuais na RX 7600 |
 

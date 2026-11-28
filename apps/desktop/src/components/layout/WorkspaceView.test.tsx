@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,15 @@ vi.mock("../../native/generation", async (importOriginal) => {
   };
 });
 
+vi.mock("../../native/upscale", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../native/upscale")>();
+  return {
+    ...actual,
+    pickUpscaleDest: vi.fn(async () => "/tmp/origem_4x.png"),
+  };
+});
+
+import { pickUpscaleDest } from "../../native/upscale";
 import type { GenerationParams } from "./PromptPanel";
 import { WorkspaceView } from "./WorkspaceView";
 
@@ -215,5 +224,28 @@ describe("WorkspaceView", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Família" })).toHaveValue("qwen");
+  });
+
+  it("confirma o destino antes de ampliar", async () => {
+    const user = userEvent.setup();
+    const onGenerate = vi.fn();
+    vi.mocked(pickUpscaleDest).mockResolvedValue("/tmp/saida.png");
+    render(
+      <View
+        shown="data:image/png;base64,aaaa"
+        sourcePath="/tmp/origem.png"
+        onGenerate={onGenerate}
+      />,
+    );
+    await user.click(screen.getByRole("radio", { name: "Edição" }));
+    await user.click(screen.getByRole("radio", { name: "Ampliar" }));
+    await user.click(screen.getByRole("button", { name: "Ampliar" }));
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledOnce());
+    expect(pickUpscaleDest).toHaveBeenCalled();
+    vi.mocked(pickUpscaleDest).mockResolvedValueOnce(null);
+    onGenerate.mockClear();
+    await user.click(screen.getByRole("button", { name: "Ampliar" }));
+    await waitFor(() => expect(pickUpscaleDest).toHaveBeenCalledTimes(2));
+    expect(onGenerate).not.toHaveBeenCalled();
   });
 });

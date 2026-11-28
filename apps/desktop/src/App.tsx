@@ -481,6 +481,7 @@ export default function App() {
             locked={removing || waitingEnvironment || meshPick !== null}
             onGenerate={() => requestGeneration()}
             onImageDrop={addMeshPaths}
+            onOpenImage={openImage}
             meshFiles={meshFiles}
             onCancel={() => void cancelGeneration()}
             sourcePath={selected?.path ?? null}

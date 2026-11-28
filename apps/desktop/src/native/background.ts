@@ -16,7 +16,12 @@ export function editFromPayload(value: unknown): EditedImage | null {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const payload = value as { preview?: unknown; path?: unknown; transparent?: unknown };
+  const payload = value as {
+    preview?: unknown;
+    path?: unknown;
+    transparent?: unknown;
+    mime?: unknown;
+  };
   if (
     typeof payload.preview !== "string" ||
     typeof payload.path !== "string" ||
@@ -24,8 +29,9 @@ export function editFromPayload(value: unknown): EditedImage | null {
   ) {
     return null;
   }
+  const mime = typeof payload.mime === "string" && payload.mime !== "" ? payload.mime : "image/png";
   return {
-    src: imageSrc(payload.preview),
+    src: imageSrc(payload.preview, mime),
     path: payload.path,
     transparent: payload.transparent,
   };

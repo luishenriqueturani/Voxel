@@ -29,6 +29,7 @@ import {
 } from "../native/generation";
 import { meshFromImage, meshOptimize } from "../native/mesh";
 import type { PythonIntent } from "../native/pythonEnv";
+import { runUpscale } from "./upscaleRun";
 
 export type Frame = {
   step: number;
@@ -351,6 +352,23 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
       }
       const edit = editRef.current;
       if (!canStartEdit(edit)) {
+        return;
+      }
+      if (edit.mode === "upscale") {
+        void runUpscale({
+          generatingRef,
+          edit,
+          slideIndex,
+          holdEdit,
+          commitEdit,
+          discardEdit,
+          restoreEdit,
+          setGenerating,
+          setSlides,
+          setSlideIndex,
+          setFrame,
+          reportFailure,
+        });
         return;
       }
       const runParams = paramsForRun(params, modelId);

@@ -18,6 +18,7 @@ import { EnvironmentSection } from "./EnvironmentSection";
 import { ExecutionSection } from "./ExecutionSection";
 import { LogsSection } from "./LogsSection";
 import { ModelsSection } from "./ModelsSection";
+import { UpscaleFolder } from "./UpscaleFolder";
 
 export const SETTING_SECTIONS = [
   "general",
@@ -127,39 +128,42 @@ export function SettingsView({
         <h1 className="text-lg font-semibold">{t("settings.title")}</h1>
         <h2 className="text-base font-medium">{t(`settings.sections.${section}`)}</h2>
         {section === "general" ? (
-          <div className="flex max-w-sm flex-col gap-4 text-sm">
-            <label className="flex flex-col gap-1">
-              {t("settings.language")}
-              <select
-                value={i18n.language}
-                onChange={(event) => onLanguageChange(event.target.value as "pt-BR" | "en")}
-                className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-950"
-              >
-                <option value="pt-BR">Português</option>
-                <option value="en">English</option>
-              </select>
-            </label>
-            <fieldset className="flex gap-4">
-              <legend className="mb-1">{t("settings.theme")}</legend>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="theme"
-                  checked={theme === "light"}
-                  onChange={() => onThemeChange("light")}
-                />
-                {t("settings.themeLight")}
+          <div className="flex flex-col gap-6">
+            <div className="flex max-w-sm flex-col gap-4 text-sm">
+              <label className="flex flex-col gap-1">
+                {t("settings.language")}
+                <select
+                  value={i18n.language}
+                  onChange={(event) => onLanguageChange(event.target.value as "pt-BR" | "en")}
+                  className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="pt-BR">Português</option>
+                  <option value="en">English</option>
+                </select>
               </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="theme"
-                  checked={theme === "dark"}
-                  onChange={() => onThemeChange("dark")}
-                />
-                {t("settings.themeDark")}
-              </label>
-            </fieldset>
+              <fieldset className="flex gap-4">
+                <legend className="mb-1">{t("settings.theme")}</legend>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="theme"
+                    checked={theme === "light"}
+                    onChange={() => onThemeChange("light")}
+                  />
+                  {t("settings.themeLight")}
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="theme"
+                    checked={theme === "dark"}
+                    onChange={() => onThemeChange("dark")}
+                  />
+                  {t("settings.themeDark")}
+                </label>
+              </fieldset>
+            </div>
+            <UpscaleFolder onError={onFolderError} />
           </div>
         ) : section === "hardware" ? (
           <div className="flex max-w-sm flex-col gap-3 text-sm">

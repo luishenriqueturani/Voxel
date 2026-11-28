@@ -18,6 +18,7 @@ fn main() {
             "generation_defaults",
             "open_edit_image",
             "remove_background",
+            "upscale_images",
             "list_recent_prompts",
             "has_older_prompts",
             "list_older_prompts",

@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use voxel_models::{Catalog, Compatibility, MachineFacts, compatibility, fetch, prepare_download};
+use voxel_models::{
+    Catalog, Compatibility, MachineFacts, compatibility, fetch, prepare_download, prepare_sidecar,
+};
 
 pub use dir::{folder, folder_from, set_folder};
 pub use library::{
@@ -97,10 +99,11 @@ pub fn download(
 ) -> Result<String, String> {
     allow_download(model_id, &current_facts(), confirmed)?;
     let job = job_for(database, model_id)?;
-    let destination = folder(paths, database).join(file_name(model_id)?);
+    let dir = folder(paths, database);
+    let destination = dir.join(file_name(model_id)?);
     let id = model_id.to_owned();
     let mut emitted: Option<Instant> = None;
-    fetch(&job, &destination, |phase, received, total| {
+    let mut on_progress = |phase: voxel_models::Transfer, received: u64, total: u64| {
         let finished = total > 0 && received >= total;
         let recent = emitted.is_some_and(|instant| instant.elapsed() < Duration::from_millis(200));
         if !finished && recent {
@@ -119,8 +122,17 @@ pub fn download(
                 },
             },
         );
-    })
-    .map_err(|error| error.to_string())?;
+    };
+    fetch(&job, &destination, &mut on_progress).map_err(|error| error.to_string())?;
+    let catalog = Catalog::bundled().map_err(|error| error.to_string())?;
+    let model = catalog.get(model_id).ok_or("modelo ausente")?;
+    let token = database.hf_token().map_err(|error| error.to_string())?;
+    for sidecar in &model.sidecars {
+        let extra =
+            prepare_sidecar(model, sidecar, token.as_deref()).map_err(|error| error.to_string())?;
+        fetch(&extra, &dir.join(&sidecar.filename), &mut on_progress)
+            .map_err(|error| error.to_string())?;
+    }
     Ok(destination.display().to_string())
 }
 

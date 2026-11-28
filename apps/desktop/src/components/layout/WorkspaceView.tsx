@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeshPaths } from "../../hooks/useGenerationRequest";
-import type { EditMode, EditPayload } from "../../lib/edit";
+import type { EditMode, EditPayload, UpscaleScale, UpscaleStyle } from "../../lib/edit";
 import type { MeshOrigin, MeshPick, MeshView } from "../../lib/meshViews";
 import {
   explicitBackend,
@@ -19,7 +19,9 @@ import type { ImageVersion } from "../../native/generation";
 import { inspectGeneration } from "../../native/generation";
 import type { GalleryItem, PromptEntry } from "../../native/history";
 import { pickMeshImages } from "../../native/mesh";
+import { loadStoredSettings } from "../../native/settings";
 import type { PromptTemplate } from "../../native/templates";
+import { defaultUpscaleDest, pickUpscaleDest, pickUpscaleFolder } from "../../native/upscale";
 import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/button";
 import { GalleryView } from "./GalleryView";
@@ -111,6 +113,7 @@ type WorkspaceViewProps = {
   onRemoveBackground: () => void;
   onSendTo3d?: () => void;
   onImageDrop?: (paths: string[]) => void;
+  onOpenImage?: () => void;
   meshFiles?: MeshPaths | null;
   canUndoEdit?: boolean;
   onUndoEdit?: () => void;
@@ -179,6 +182,7 @@ export function WorkspaceView({
   onRemoveBackground,
   onSendTo3d,
   onImageDrop,
+  onOpenImage = ignoreMeshCancel,
   meshFiles = null,
   canUndoEdit = false,
   onUndoEdit,
@@ -193,6 +197,11 @@ export function WorkspaceView({
   const [strength, setStrength] = useState(0.75);
   const [referencePath, setReferencePath] = useState<string | null>(null);
   const [instruction, setInstruction] = useState("");
+  const [upscaleStyle, setUpscaleStyle] = useState<UpscaleStyle>("photo");
+  const [upscaleScale, setUpscaleScale] = useState<UpscaleScale>(4);
+  const [upscaleFolder, setUpscaleFolder] = useState<string | null>(null);
+  const [upscaleDest, setUpscaleDest] = useState<string | null>(null);
+  const [upscaleDir, setUpscaleDir] = useState<string | null>(null);
   const [maskPng, setMaskPng] = useState<string | null>(null);
   const [mosaic, setMosaic] = useState(false);
   const [presetMode, setPresetMode] = useState<"edit" | "generate" | null>(null);
@@ -203,7 +212,26 @@ export function WorkspaceView({
     if (maskPng !== null) {
       setMaskPng(null);
     }
+    if (upscaleDest !== null) {
+      setUpscaleDest(null);
+    }
   }
+  useEffect(() => {
+    let cancelled = false;
+    void loadStoredSettings().then((stored) => {
+      if (!cancelled && stored?.upscaleDir) {
+        setUpscaleDir(stored.upscaleDir);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const destSource = upscaleFolder ?? sourcePath;
+  const defaultDest =
+    destSource === null
+      ? null
+      : defaultUpscaleDest(destSource, upscaleScale, upscaleFolder !== null, upscaleDir);
   useEffect(() => {
     editRef.current = {
       mode: editMode,
@@ -212,8 +240,24 @@ export function WorkspaceView({
       referencePath,
       maskPng,
       instruction,
+      upscaleStyle,
+      upscaleScale,
+      upscaleFolder,
+      upscaleDest,
     };
-  }, [editMode, editRef, instruction, maskPng, referencePath, sourcePath, strength]);
+  }, [
+    editMode,
+    editRef,
+    instruction,
+    maskPng,
+    referencePath,
+    sourcePath,
+    strength,
+    upscaleDest,
+    upscaleFolder,
+    upscaleScale,
+    upscaleStyle,
+  ]);
   useEffect(() => {
     if (editMode === "tile") {
       setMosaic(true);
@@ -244,6 +288,10 @@ export function WorkspaceView({
     [],
   );
   function startGenerate() {
+    if (editMode === "upscale") {
+      void confirmUpscaleAndGenerate();
+      return;
+    }
     if (outputMode !== "3d" && presetFor(modelId) === null) {
       setPresetAsk(null);
       setPresetMode("generate");
@@ -256,6 +304,26 @@ export function WorkspaceView({
         .catch(() => undefined);
       return;
     }
+    onGenerate();
+  }
+  async function confirmUpscaleAndGenerate() {
+    const source = upscaleFolder ?? sourcePath;
+    if (source === null) {
+      return;
+    }
+    const chosen = await pickUpscaleDest(
+      t("edit.confirmDest"),
+      source,
+      upscaleScale,
+      upscaleFolder !== null,
+      upscaleDest,
+      upscaleDir,
+    );
+    if (chosen === null) {
+      return;
+    }
+    setUpscaleDest(chosen);
+    editRef.current = { ...editRef.current, upscaleDest: chosen };
     onGenerate();
   }
   function closePreset() {
@@ -344,6 +412,45 @@ export function WorkspaceView({
             });
           }}
           onClearReference={() => setReferencePath(null)}
+          upscaleStyle={upscaleStyle}
+          onUpscaleStyleChange={setUpscaleStyle}
+          upscaleScale={upscaleScale}
+          onUpscaleScaleChange={setUpscaleScale}
+          upscaleFolder={upscaleFolder}
+          onPickFolder={() => {
+            void pickUpscaleFolder(t("edit.pickFolder")).then((path) => {
+              if (path !== null) {
+                setUpscaleFolder(path);
+                setUpscaleDest(null);
+              }
+            });
+          }}
+          onClearFolder={() => {
+            setUpscaleFolder(null);
+            setUpscaleDest(null);
+          }}
+          onPickSource={onOpenImage}
+          upscaleDest={upscaleDest}
+          onPickDest={() => {
+            const source = upscaleFolder ?? sourcePath;
+            if (source === null) {
+              return;
+            }
+            void pickUpscaleDest(
+              t("edit.pickDest"),
+              source,
+              upscaleScale,
+              upscaleFolder !== null,
+              upscaleDest,
+              upscaleDir,
+            ).then((path) => {
+              if (path !== null) {
+                setUpscaleDest(path);
+              }
+            });
+          }}
+          onClearDest={() => setUpscaleDest(null)}
+          defaultDest={defaultDest}
           onHistoryError={onHistoryError}
           onRestore={(entry) => {
             setShowGallery(false);

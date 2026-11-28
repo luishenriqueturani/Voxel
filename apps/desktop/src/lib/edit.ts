@@ -2,6 +2,9 @@ import type { GenerationRequest } from "../native/generation";
 
 export type EditMode = "new" | "vary" | "inpaint" | "tile" | "upscale";
 
+export type UpscaleStyle = "photo" | "anime";
+export type UpscaleScale = 2 | 4 | 8;
+
 export type EditPayload = {
   mode: EditMode;
   strength: number;
@@ -9,6 +12,10 @@ export type EditPayload = {
   referencePath?: string | null;
   maskPng: string | null;
   instruction: string;
+  upscaleStyle?: UpscaleStyle;
+  upscaleScale?: UpscaleScale;
+  upscaleFolder?: string | null;
+  upscaleDest?: string | null;
 };
 
 export const blankEdit: EditPayload = {
@@ -17,11 +24,15 @@ export const blankEdit: EditPayload = {
   sourcePath: null,
   maskPng: null,
   instruction: "",
+  upscaleStyle: "photo",
+  upscaleScale: 4,
+  upscaleFolder: null,
+  upscaleDest: null,
 };
 
 export function canStartEdit(edit: EditPayload): boolean {
   if (edit.mode === "upscale") {
-    return false;
+    return (edit.upscaleFolder ?? null) !== null || edit.sourcePath !== null;
   }
   if (edit.mode === "vary") {
     return edit.sourcePath !== null || (edit.referencePath ?? null) !== null;

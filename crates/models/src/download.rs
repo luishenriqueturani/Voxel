@@ -6,7 +6,7 @@ use reqwest::blocking::Client;
 use reqwest::header::{AUTHORIZATION, RANGE};
 use sha2::{Digest, Sha256};
 
-use crate::catalog::{Model, ModelError};
+use crate::catalog::{Model, ModelError, Sidecar};
 
 /// Fase do arquivo: a transferência e, depois, a leitura do SHA-256.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +59,23 @@ pub fn prepare_download(model: &Model, token: Option<&str>) -> Result<DownloadJo
         sha256: model.sha256.clone(),
         authorization,
     })
+}
+
+/// Pedido do arquivo irmão, com a mesma autorização do peso principal.
+///
+/// # Errors
+///
+/// Falha com [`ModelError::TokenRequired`] quando o modelo é restrito e o token está vazio.
+pub fn prepare_sidecar(
+    model: &Model,
+    sidecar: &Sidecar,
+    token: Option<&str>,
+) -> Result<DownloadJob, ModelError> {
+    let mut job = prepare_download(model, token)?;
+    job.url = model.source.url_for(&sidecar.filename);
+    job.bytes = sidecar.bytes;
+    job.sha256.clone_from(&sidecar.sha256);
+    Ok(job)
 }
 
 /// Baixa o arquivo, continua de um parcial e só troca o nome se o SHA-256 bater.
@@ -427,6 +444,17 @@ mod tests {
         let job = prepare_download(&model, Some("hf_segredo")).unwrap();
         assert!(!format!("{job:?}").contains("hf_segredo"));
         assert!(job.authorization.is_some());
+    }
+
+    #[test]
+    fn o_param_do_upscale_usa_o_mesmo_repositorio() {
+        let catalog = Catalog::bundled().unwrap();
+        let model = catalog.get("realesrgan-x4plus").unwrap();
+        let sidecar = model.sidecars.first().unwrap();
+        let job = super::prepare_sidecar(model, sidecar, None).unwrap();
+        assert!(job.url.ends_with("/realesrgan-x4plus.param"));
+        assert_eq!(job.bytes, sidecar.bytes);
+        assert_eq!(job.sha256, sidecar.sha256);
     }
 
     fn partial_for(path: &std::path::Path) -> std::path::PathBuf {

@@ -15,6 +15,7 @@ struct EditEvent {
     preview: String,
     path: String,
     transparent: bool,
+    mime: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -48,20 +49,11 @@ pub async fn remove_background(
 }
 
 fn open_image(app: &AppHandle, path: &str) -> Result<EditedImage, String> {
-    let source = Path::new(path);
-    let loaded = voxel_imaging::read_png(source).map_err(|error| error.to_string())?;
-    emit_preview(
-        app,
-        source,
-        encode_base64(&loaded.bytes),
-        loaded.transparent,
-    )
+    emit_preview(app, Path::new(path))
 }
 
 fn cut_image(app: &AppHandle, paths: &AppPaths, source: &str) -> Result<EditedImage, String> {
-    let output = cut_file(app, paths, Path::new(source))?;
-    let bytes = std::fs::read(&output).map_err(|error| error.to_string())?;
-    emit_preview(app, &output, encode_base64(&bytes), true)
+    emit_preview(app, &cut_file(app, paths, Path::new(source))?)
 }
 
 pub(crate) fn cut_file(
@@ -75,23 +67,38 @@ pub(crate) fn cut_file(
     Ok(output)
 }
 
-fn emit_preview(
-    app: &AppHandle,
-    path: &Path,
-    preview: String,
-    transparent: bool,
-) -> Result<EditedImage, String> {
-    let path = path.display().to_string();
+fn emit_preview(app: &AppHandle, path: &Path) -> Result<EditedImage, String> {
+    let (_preview, transparent, _mime) = send_preview(app, path)?;
+    Ok(EditedImage {
+        path: path.display().to_string(),
+        transparent,
+    })
+}
+
+/// Miniatura JPEG/PNG para a janela. O arquivo inteiro não cabe no IPC.
+pub(crate) fn send_preview(app: &AppHandle, path: &Path) -> Result<(String, bool, String), String> {
+    let preview =
+        voxel_imaging::preview_for_ui(path, voxel_imaging::UI_PREVIEW_EDGE).map_err(|error| {
+            let text = error.to_string();
+            if voxel_imaging::looks_like_corrupt(&text) {
+                "esta imagem está corrompida. Tente o upscale de novo em 4×.".to_owned()
+            } else {
+                text
+            }
+        })?;
+    let encoded = encode_base64(&preview.bytes);
+    let mime = preview.mime().to_owned();
     app.emit(
         EDIT_EVENT,
         EditEvent {
-            preview,
-            path: path.clone(),
-            transparent,
+            preview: encoded.clone(),
+            path: path.display().to_string(),
+            transparent: preview.transparent,
+            mime: mime.clone(),
         },
     )
     .map_err(|error| error.to_string())?;
-    Ok(EditedImage { path, transparent })
+    Ok((encoded, preview.transparent, mime))
 }
 
 fn u2net_path(app: &AppHandle, paths: &AppPaths) -> Result<PathBuf, String> {

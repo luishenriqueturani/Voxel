@@ -2,7 +2,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { Settings } from "lucide-react";
 import { type DragEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { EditMode } from "../../lib/edit";
+import type { EditMode, UpscaleScale, UpscaleStyle } from "../../lib/edit";
 import { imagePaths } from "../../lib/mesh";
 import type { MeshOrigin } from "../../lib/meshViews";
 import type { GenerationParams, OutputMode, PanelModel } from "../../lib/promptParams";
@@ -50,6 +50,18 @@ type PromptPanelProps = {
   referencePath?: string | null;
   onPickReference?: () => void;
   onClearReference?: () => void;
+  upscaleStyle?: UpscaleStyle;
+  onUpscaleStyleChange?: (style: UpscaleStyle) => void;
+  upscaleScale?: UpscaleScale;
+  onUpscaleScaleChange?: (scale: UpscaleScale) => void;
+  upscaleFolder?: string | null;
+  onPickFolder?: () => void;
+  onClearFolder?: () => void;
+  onPickSource?: () => void;
+  upscaleDest?: string | null;
+  onPickDest?: () => void;
+  onClearDest?: () => void;
+  defaultDest?: string | null;
   onGenerate: () => void;
   onEditPreset?: () => void;
   onCancel?: () => void;
@@ -124,6 +136,18 @@ export function PromptPanel({
   referencePath = null,
   onPickReference = ignoreReference,
   onClearReference = ignoreReference,
+  upscaleStyle = "photo",
+  onUpscaleStyleChange,
+  upscaleScale = 4,
+  onUpscaleScaleChange,
+  upscaleFolder = null,
+  onPickFolder = ignoreReference,
+  onClearFolder = ignoreReference,
+  onPickSource = ignoreReference,
+  upscaleDest = null,
+  onPickDest = ignoreReference,
+  onClearDest = ignoreReference,
+  defaultDest = null,
   onGenerate,
   onEditPreset = ignorePreset,
   onCancel = ignoreCancel,
@@ -152,7 +176,7 @@ export function PromptPanel({
     locked ||
     (outputMode === "3d"
       ? waitingViews && !hasMeshViews
-      : !editReady(editMode, hasSource, hasMask, referencePath !== null));
+      : !editReady(editMode, hasSource, hasMask, referencePath !== null, upscaleFolder !== null));
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: soltar arquivo não é um controle clicável
@@ -300,6 +324,18 @@ export function PromptPanel({
             referencePath={referencePath}
             onPickReference={onPickReference}
             onClearReference={onClearReference}
+            upscaleStyle={upscaleStyle}
+            onUpscaleStyleChange={onUpscaleStyleChange}
+            upscaleScale={upscaleScale}
+            onUpscaleScaleChange={onUpscaleScaleChange}
+            upscaleFolder={upscaleFolder}
+            onPickFolder={onPickFolder}
+            onClearFolder={onClearFolder}
+            onPickSource={onPickSource}
+            upscaleDest={upscaleDest}
+            onPickDest={onPickDest}
+            onClearDest={onClearDest}
+            defaultDest={defaultDest}
           />
         ) : null}
 
@@ -313,7 +349,9 @@ export function PromptPanel({
             ? t("panel.cancel")
             : waitingViews
               ? t("panel.chooseViews")
-              : t("panel.generate")}
+              : editMode === "upscale"
+                ? t("edit.upscale")
+                : t("panel.generate")}
         </Button>
       </div>
 

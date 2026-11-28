@@ -17,7 +17,11 @@ SDCPP_QWEN_PATCH := workers/sdcpp/qwen-hf-llm.patch
 SDCPP_PREFIX := workers/sdcpp/build/prefix
 SDCPP_HEADERS := workers/sdcpp/build/vulkan-headers/include
 
-.PHONY: help install hooks dev build build-debug build-sdcpp \
+REALESRGAN_DIR := workers/realesrgan
+REALESRGAN_BIN := $(REALESRGAN_DIR)/realesrgan-ncnn-vulkan
+REALESRGAN_ZIP := https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip
+
+.PHONY: help install hooks dev build build-debug build-sdcpp build-realesrgan \
 	test test-rust test-frontend test-python test-hooks \
 	coverage coverage-rust coverage-frontend coverage-python \
 	e2e \
@@ -32,6 +36,7 @@ help:
 	@echo "  build        Compila o app e o stable-diffusion.cpp com Vulkan"
 	@echo "  build-debug  Compila o app em modo debug (usado pelos testes E2E)"
 	@echo "  build-sdcpp  Compila o sd-cli com Vulkan"
+	@echo "  build-realesrgan  Baixa o binário MIT do Real-ESRGAN ncnn"
 	@echo "  test         Roda todos os testes unitários"
 	@echo "  coverage     Roda os testes com cobertura mínima de $(COVERAGE_MIN)%"
 	@echo "  e2e          Roda os testes ponta a ponta (requer tauri-driver e WebKitWebDriver)"
@@ -47,15 +52,15 @@ install: hooks
 hooks:
 	git config core.hooksPath .githooks
 
-dev: build-sdcpp
+dev: build-sdcpp build-realesrgan
 	cargo build -p voxel-sdcpp
 	cd $(DESKTOP) && bun run tauri dev
 
-build: build-sdcpp
+build: build-sdcpp build-realesrgan
 	cargo build -p voxel-sdcpp --release
 	cd $(DESKTOP) && bun run tauri build --no-bundle
 
-build-debug: build-sdcpp
+build-debug: build-sdcpp build-realesrgan
 	cargo build -p voxel-sdcpp
 	cd $(DESKTOP) && bun run tauri build --debug --no-bundle
 
@@ -88,6 +93,21 @@ build-sdcpp:
 			-DCMAKE_C_FLAGS="-I$(CURDIR)/$(SDCPP_PREFIX)/include"; \
 	fi
 	cmake --build $(SDCPP_BUILD) --target sd-cli
+
+# Binário MIT do Real-ESRGAN ncnn/Vulkan. O zip oficial traz os pesos; o Voxel
+# baixa os modelos pelo catálogo e fica só com o executável.
+build-realesrgan:
+	@if [ ! -x $(REALESRGAN_BIN) ]; then \
+		mkdir -p $(REALESRGAN_DIR); \
+		tmp=$$(mktemp -d); \
+		curl -fsSL "$(REALESRGAN_ZIP)" -o $$tmp/realesrgan.zip; \
+		unzip -qo $$tmp/realesrgan.zip -d $$tmp; \
+		bin=$$(find $$tmp -type f -name realesrgan-ncnn-vulkan | head -1); \
+		test -n "$$bin"; \
+		cp "$$bin" $(REALESRGAN_BIN); \
+		chmod +x $(REALESRGAN_BIN); \
+		rm -rf $$tmp; \
+	fi
 
 test: test-rust test-frontend test-python test-hooks
 

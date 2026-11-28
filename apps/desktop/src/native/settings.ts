@@ -9,6 +9,7 @@ export type StoredSettings = {
   inhibitSleep: boolean;
   queueFinish: QueueFinish;
   modelsDir?: string | null;
+  upscaleDir?: string | null;
 };
 
 export type SettingsUpdate = {
@@ -17,6 +18,7 @@ export type SettingsUpdate = {
   inhibitSleep?: boolean;
   queueFinish?: QueueFinish;
   modelsDir?: string | null;
+  upscaleDir?: string | null;
 };
 
 export async function loadStoredSettings(): Promise<StoredSettings | null> {

@@ -81,6 +81,98 @@
         },
         { "id": "cpu", "minRamBytes": 4024289892 }
       ]
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "name": "Real-ESRGAN Foto 4×",
+      "kind": "upscale",
+      "filename": "realesrgan-x4plus.bin",
+      "bytes": 33424520,
+      "sha256": "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf",
+      "license": "BSD-3-Clause",
+      "gated": false,
+      "source": {
+        "host": "huggingface",
+        "repo": "edgetools/realesrgan",
+        "path": "realesrgan-x4plus.bin"
+      },
+      "sidecars": [
+        {
+          "filename": "realesrgan-x4plus.param",
+          "bytes": 116029,
+          "sha256": "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86"
+        }
+      ],
+      "backends": [{ "id": "vulkan", "minVramBytes": 500000000, "primary": true }]
+    },
+    {
+      "id": "realesr-animevideov3-x2",
+      "name": "Real-ESRGAN Anime 2×",
+      "kind": "upscale",
+      "filename": "realesr-animevideov3-x2.bin",
+      "bytes": 1247368,
+      "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d",
+      "license": "BSD-3-Clause",
+      "gated": false,
+      "source": {
+        "host": "huggingface",
+        "repo": "edgetools/realesrgan",
+        "path": "realesr-animevideov3-x2.bin"
+      },
+      "sidecars": [
+        {
+          "filename": "realesr-animevideov3-x2.param",
+          "bytes": 3173,
+          "sha256": "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"
+        }
+      ],
+      "backends": [{ "id": "vulkan", "minVramBytes": 500000000, "primary": true }]
+    },
+    {
+      "id": "realesr-animevideov3-x4",
+      "name": "Real-ESRGAN Anime 4×",
+      "kind": "upscale",
+      "filename": "realesr-animevideov3-x4.bin",
+      "bytes": 1247368,
+      "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d",
+      "license": "BSD-3-Clause",
+      "gated": false,
+      "source": {
+        "host": "huggingface",
+        "repo": "edgetools/realesrgan",
+        "path": "realesr-animevideov3-x4.bin"
+      },
+      "sidecars": [
+        {
+          "filename": "realesr-animevideov3-x4.param",
+          "bytes": 3077,
+          "sha256": "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e"
+        }
+      ],
+      "backends": [{ "id": "vulkan", "minVramBytes": 500000000, "primary": true }]
+    },
+    {
+      "id": "realesrgan-x4plus-anime",
+      "name": "Real-ESRGAN Anime 4× RRDB",
+      "kind": "upscale",
+      "filename": "RealESRGAN_x4plus_anime_6B.bin",
+      "bytes": 17871500,
+      "sha256": "6dbcb8f9571a5eeac8ee832b1ebf4cd228e51d10a1ece7bef3b0fcaad38edfa5",
+      "license": "BSD-3-Clause",
+      "gated": false,
+      "source": {
+        "host": "huggingface",
+        "repo": "HNoise7676/RealESRGAN_x4plus_anime_6B_NCNN",
+        "path": "RealESRGAN_x4plus_anime_6B.bin"
+      },
+      "sidecars": [
+        {
+          "filename": "RealESRGAN_x4plus_anime_6B.param",
+          "bytes": 43719,
+          "sha256": "d8a1420b67aeb1287a72b4bc1cac9dc9d89ad825afd2685f20c3676b9b658c7e"
+        }
+      ],
+      "backends": [{ "id": "vulkan", "minVramBytes": 800000000, "primary": true }]
     }
   ]
 }

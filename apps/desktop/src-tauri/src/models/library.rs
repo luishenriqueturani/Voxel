@@ -69,7 +69,11 @@ pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>,
     for model in &catalog.models {
         let filename = model.filename.clone();
         let path = dir.join(&filename);
-        let installed = path.is_file();
+        let installed = path.is_file()
+            && model
+                .sidecars
+                .iter()
+                .all(|sidecar| dir.join(&sidecar.filename).is_file());
         listed.push(describe(Entry {
             id: &model.id,
             name: &model.name,
@@ -189,6 +193,19 @@ pub fn remove_model(dir: &Path, filename: &str) -> Result<(), String> {
     if partial.is_file() {
         std::fs::remove_file(partial).map_err(|error| error.to_string())?;
     }
+    if let Ok(catalog) = Catalog::bundled()
+        && let Some(model) = catalog
+            .models
+            .iter()
+            .find(|model| model.filename == filename)
+    {
+        for sidecar in &model.sidecars {
+            let extra = dir.join(&sidecar.filename);
+            if extra.is_file() {
+                std::fs::remove_file(extra).map_err(|error| error.to_string())?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -243,6 +260,7 @@ fn kind_name(kind: voxel_models::Kind) -> &'static str {
         voxel_models::Kind::Image => "image",
         voxel_models::Kind::Mesh => "mesh",
         voxel_models::Kind::Background => "background",
+        voxel_models::Kind::Upscale => "upscale",
     }
 }
 

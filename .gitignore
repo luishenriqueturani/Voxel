@@ -27,6 +27,9 @@ htmlcov/
 workers/sdcpp/build/
 workers/sdcpp/stable-diffusion.cpp/
 
+# realesrgan-ncnn-vulkan (MIT, baixado pelo Makefile)
+workers/realesrgan/
+
 # Pesos baixados na raiz do repositório. Não vale para crates/models nem src/models.
 /models/
 *.safetensors

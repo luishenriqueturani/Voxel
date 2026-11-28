@@ -7,13 +7,22 @@ mod error;
 mod session;
 mod tensor;
 mod thumb;
+mod upscale;
 
 use std::path::{Path, PathBuf};
 
 use voxel_protocol::{BackgroundRemover, JobOutput, RemoveBackgroundRequest, WorkerError};
 
 pub use error::ImagingError;
-pub use thumb::thumbnail_jpeg;
+pub use thumb::{UI_PREVIEW_EDGE, UiPreview, preview_for_ui, thumbnail_jpeg};
+pub use upscale::{
+    MAX_OUTPUT_EDGE, PaddedInput, TILE_RETRY, TILE_TIGHT, UpscalePass, UpscalePlan, UpscaleScale,
+    UpscaleStyle, chosen_file_dest, chosen_folder_dest, command_args, finish_upscale, fits_output,
+    folder_upscale, halve_png, is_image_file, list_images, looks_like_blank, looks_like_corrupt,
+    looks_like_crash, looks_like_oom, output_is_heavy, output_size, plan, prepare_input,
+    reencode_as_png, sibling_upscale, temp_native, temp_work, temp_work_with, tile_attempts,
+    tiles_for_path,
+};
 
 /// PNG com o alfa já resolvido, pronto para a prévia.
 pub struct PngImage {

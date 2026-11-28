@@ -366,5 +366,9 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 - [ ] LoRAs (§4.5)
 - [ ] Ajuste leve de um modelo que já roda (LoRA), treinado no PyTorch do ambiente 3D e devolvido ao runtime de inferência. Um modelo base do zero não cabe nos 8 GB desta placa. O item de LoRA acima é usar um arquivo pronto
 - [ ] Selo que distingue formato e quantização (safetensors, GGUF, MLX, NVFP4, Q4_K_M e afins), além do tamanho do arquivo (`docs/pesquisa/formatos-de-modelo.md`)
-- [ ] Upscale de imagens (§4.5)
+- [x] Upscale de imagens (§4.6): binário `realesrgan-ncnn-vulkan` (MIT), não o Upscayl AGPL
+- [x] Presets Foto/Anime e escala 2×/4× no bloco Edição (substituir o stub)
+- [x] Escolher uma imagem ou uma pasta; saída PNG ao lado, sem apagar o original
+- [x] Modelos NCNN no catálogo (`x4plus`, `animevideov3-x2`, `animevideov3-x4`)
+- [ ] Medir 2× e 4× na RX 7600 (tempo, VRAM, pasta com vários PNG)
 - [ ] `PKGBUILD` (AUR) ou AppImage nas releases (§12.3)

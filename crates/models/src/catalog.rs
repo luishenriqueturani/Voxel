@@ -25,6 +25,9 @@ pub struct Model {
     pub requires_cuda: bool,
     pub source: Source,
     pub backends: Vec<BackendNeed>,
+    /// Arquivos extras baixados junto, como o `.param` do ncnn.
+    #[serde(default)]
+    pub sidecars: Vec<Sidecar>,
 }
 
 /// Papel do modelo no fluxo.
@@ -34,6 +37,16 @@ pub enum Kind {
     Image,
     Mesh,
     Background,
+    Upscale,
+}
+
+/// Arquivo irmão do peso principal (mesmo repositório, outro nome).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sidecar {
+    pub filename: String,
+    pub bytes: u64,
+    pub sha256: String,
 }
 
 /// De onde o arquivo é baixado.
@@ -116,14 +129,22 @@ impl Catalog {
             seen.push(model.id.clone());
             if model.backends.is_empty()
                 || model.bytes == 0
-                || model.sha256.len() != 64
-                || !model.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || !valid_hash(&model.sha256)
+                || model.sidecars.iter().any(|sidecar| {
+                    sidecar.filename.is_empty()
+                        || sidecar.bytes == 0
+                        || !valid_hash(&sidecar.sha256)
+                })
             {
                 return Err(ModelError::Invalid(model.id.clone()));
             }
         }
         Ok(())
     }
+}
+
+fn valid_hash(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 impl Source {
@@ -135,6 +156,27 @@ impl Source {
             }
             Self::Url { url } => url.clone(),
         }
+    }
+
+    /// URL do arquivo irmão no mesmo lugar do peso principal.
+    #[must_use]
+    pub fn url_for(&self, filename: &str) -> String {
+        match self {
+            Self::Huggingface { repo, path } => {
+                format!(
+                    "https://huggingface.co/{repo}/resolve/main/{}",
+                    replace_name(path, filename)
+                )
+            }
+            Self::Url { url } => replace_name(url, filename),
+        }
+    }
+}
+
+fn replace_name(path: &str, filename: &str) -> String {
+    match path.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{filename}"),
+        None => filename.to_owned(),
     }
 }
 
@@ -191,10 +233,10 @@ mod tests {
     use super::Catalog;
 
     #[test]
-    fn o_catalogo_publicado_tem_os_quatro_modelos_medidos() {
+    fn o_catalogo_publicado_tem_os_modelos_medidos() {
         let catalog = Catalog::bundled().unwrap();
         assert_eq!(catalog.version, 1);
-        assert_eq!(catalog.models.len(), 4);
+        assert_eq!(catalog.models.len(), 8);
         let sd15 = catalog.get("sd15").unwrap();
         assert_eq!(sd15.bytes, 4_265_146_304);
         assert_eq!(
@@ -205,6 +247,18 @@ mod tests {
         assert!(catalog.get("sf3d").unwrap().gated);
         assert_eq!(catalog.get("u2net").unwrap().bytes, 175_997_641);
         assert_eq!(catalog.get("triposr").unwrap().bytes, 1_677_246_742);
+        let foto = catalog.get("realesrgan-x4plus").unwrap();
+        assert_eq!(foto.kind, super::Kind::Upscale);
+        assert_eq!(foto.sidecars.len(), 1);
+        assert_eq!(
+            foto.source.url_for("realesrgan-x4plus.param"),
+            "https://huggingface.co/edgetools/realesrgan/resolve/main/realesrgan-x4plus.param"
+        );
+        assert!(catalog.get("realesr-animevideov3-x2").is_some());
+        assert!(catalog.get("realesr-animevideov3-x4").is_some());
+        let anime = catalog.get("realesrgan-x4plus-anime").unwrap();
+        assert_eq!(anime.kind, super::Kind::Upscale);
+        assert_eq!(anime.bytes, 17_871_500);
     }
 
     #[test]

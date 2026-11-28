@@ -242,12 +242,11 @@ describe("ImageViewer", () => {
       screen.queryByRole("button", { name: "Regerar com a mesma seed" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Versão 2 de 2")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Comparar" }));
-    expect(screen.getByRole("img", { name: "Anterior" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Antes" })).toHaveAttribute(
       "src",
       "data:image/png;base64,antiga",
     );
-    expect(screen.getByRole("img", { name: "Esta" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Depois" })).toHaveAttribute(
       "src",
       "data:image/png;base64,nova",
     );
@@ -255,7 +254,7 @@ describe("ImageViewer", () => {
     expect(onSelectVersion).toHaveBeenCalledWith(0);
   });
 
-  it("compara a variação anterior lado a lado", async () => {
+  it("compara a variação anterior com o divisor", async () => {
     const user = userEvent.setup();
     render(
       <ImageViewer
@@ -274,15 +273,17 @@ describe("ImageViewer", () => {
         onNext={vi.fn()}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Comparar" }));
-    expect(screen.getByRole("img", { name: "Anterior" })).toHaveAttribute(
+    expect(screen.getByRole("slider", { name: "Divisor da comparação" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Antes" })).toHaveAttribute(
       "src",
       "data:image/png;base64,antiga",
     );
-    expect(screen.getByRole("img", { name: "Esta" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Depois" })).toHaveAttribute(
       "src",
       "data:image/png;base64,nova",
     );
+    await user.click(screen.getByRole("button", { name: "Comparar" }));
+    expect(screen.queryByRole("slider", { name: "Divisor da comparação" })).not.toBeInTheDocument();
   });
 
   it("avisa que o prompt está sendo preparado antes do primeiro passo", () => {
@@ -330,7 +331,7 @@ describe("ImageViewer", () => {
       />,
     );
     expect(screen.queryByText(/Preparando o prompt/)).not.toBeInTheDocument();
-    expect(screen.getByText("Passo 2 de 20")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("10%");
     expect(screen.queryByText(/Imagem \d de/)).not.toBeInTheDocument();
   });
 
@@ -350,7 +351,7 @@ describe("ImageViewer", () => {
         onRegenerate={vi.fn()}
       />,
     );
-    expect(screen.getAllByText("Imagem 2 de 4")).toHaveLength(2);
-    expect(screen.getByText("Passo 5 de 20")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("25%");
+    expect(screen.getByText("Imagem 2 de 4")).toBeInTheDocument();
   });
 });

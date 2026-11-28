@@ -118,12 +118,32 @@
     "changeHint": "Describe how the result should look. This text comes first and outweighs the prompt above.",
     "needImage": "Open or generate an image before varying or painting.",
     "needMask": "Paint the area that should change.",
-    "upscaleSoon": "Upscaling is not available yet.",
+    "needUpscaleSource": "Open an image or choose a folder.",
+    "upscaleStyle": "Type",
+    "upscalePhoto": "Photo",
+    "upscaleAnime": "Anime",
+    "upscaleScale": "Scale",
+    "upscale2x": "2×",
+    "upscale4x": "4×",
+    "upscale8x": "8×",
+    "upscaleSource": "Source",
+    "usingCurrent": "Uses the open image.",
+    "pickSource": "Choose image",
+    "pickFolder": "Choose folder",
+    "clearFolder": "Clear folder",
+    "upscaleDest": "Save to",
+    "pickDest": "Choose destination",
+    "clearDest": "Clear destination",
+    "confirmDest": "Where should the upscale be saved?",
+    "destConfirmHint": "When you upscale, Voxel asks again to confirm the destination.",
+    "usingDefaultDest": "The default from Settings → General, or beside the source.",
+    "upscaleSizeHint": "4× multiplies both sides. A 4K image becomes about 16K and can exceed 100 MB.",
+    "upscaleSizeHint8": "8× is 4× then a native 2×. A 4K image exceeds the memory limit.",
     "hint": {
       "vary": "How much of the current image the model may change. Low keeps the photo. High recreates almost all of it.",
       "inpaint": "The brush marks the area the model recreates. The rest of the image stays.",
       "tile": "Generates a texture that repeats without a seam at the edges.",
-      "upscale": "The option is here to try. Generation does not upscale yet."
+      "upscale": "Increases resolution with Real-ESRGAN, 2×, 4× or 8×, on the open image or a folder."
     },
     "tip": {
       "new": "Starts from the text, without the open image.",
@@ -131,7 +151,12 @@
       "vary": "Changes the current image.",
       "inpaint": "Recreates only the painted area.",
       "tile": "Texture that repeats without a seam.",
-      "upscale": "Increases the resolution. No effect yet."
+      "upscale": "Increases the resolution, 2×, 4× or 8×.",
+      "upscalePhoto": "Photos and renders. Large network, uses more GPU.",
+      "upscaleAnime": "Illustration. RRDB network, much heavier than the video model.",
+      "upscale2x": "Doubles each side.",
+      "upscale4x": "Quadruples both sides. 4K becomes about 16K.",
+      "upscale8x": "Eight times each side. 4× then a native 2×. 4K will not fit."
     },
     "reference": "Reference",
     "pickReference": "Choose image",
@@ -185,6 +210,11 @@
     "theme": "Theme",
     "themeLight": "Light",
     "themeDark": "Dark",
+    "upscaleFolder": "Upscale folder",
+    "upscaleFolderHint": "Default for 2×, 4× and 8×. When you upscale, Voxel asks again with this folder already selected.",
+    "upscaleFolderDefault": "Beside the source image",
+    "upscaleFolderChoose": "Choose folder",
+    "upscaleFolderClear": "Use beside the source",
     "logsHint": "Errors, warnings, and a snapshot of this machine. Copy the report to open an issue.",
     "copyReport": "Copy report",
     "reportCopied": "Copied",
@@ -480,6 +510,7 @@
     "preview": "Generation preview",
     "step": "Step {{step}} of {{total}}",
     "image": "Image {{image}} of {{images}}",
+    "working": "Working…",
     "preparing": "Preparing the prompt. The image starts at the first step."
   },
   "viewer": {
@@ -515,7 +546,10 @@
     "nextVersion": "Next version",
     "compare": "Compare",
     "comparePrevious": "Previous",
-    "compareCurrent": "This one"
+    "compareCurrent": "This one",
+    "compareBefore": "Before",
+    "compareAfter": "After",
+    "compareSplit": "Comparison divider"
   },
   "meshPick": {
     "title": "Views for 3D",

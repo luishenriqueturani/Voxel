@@ -54,7 +54,9 @@ describe("EditControls", () => {
     expect(editReady("inpaint", true, false)).toBe(false);
     expect(editReady("inpaint", true, true)).toBe(true);
     expect(editReady("tile", false, false)).toBe(true);
-    expect(editReady("upscale", true, true)).toBe(false);
+    expect(editReady("upscale", true, true)).toBe(true);
+    expect(editReady("upscale", false, false)).toBe(false);
+    expect(editReady("upscale", false, false, false, true)).toBe(true);
   });
 
   it("descreve cada modo e usa a intensidade da referência", async () => {
@@ -104,10 +106,13 @@ describe("EditControls", () => {
     expect(editReady("vary", false, false, true)).toBe(true);
   });
 
-  it("mostra ampliar sem liberar a geração", async () => {
+  it("mostra ampliar com foto, anime e a escala", async () => {
     const user = userEvent.setup();
     const onModeChange = vi.fn();
-    render(
+    const onStyle = vi.fn();
+    const onScale = vi.fn();
+    const onFolder = vi.fn();
+    const { rerender } = render(
       <EditControls
         mode="inpaint"
         onModeChange={onModeChange}
@@ -119,5 +124,35 @@ describe("EditControls", () => {
     );
     await user.click(screen.getByRole("radio", { name: "Ampliar" }));
     expect(onModeChange).toHaveBeenCalledWith("upscale");
+
+    rerender(
+      <EditControls
+        mode="upscale"
+        onModeChange={onModeChange}
+        strength={0.75}
+        onStrengthChange={vi.fn()}
+        hasSource
+        hasMask
+        onUpscaleStyleChange={onStyle}
+        onUpscaleScaleChange={onScale}
+        onPickFolder={onFolder}
+        defaultDest="/tmp/origem_4x.png"
+      />,
+    );
+    expect(screen.getByRole("radio", { name: "Foto" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "4×" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Anime" }));
+    expect(onStyle).toHaveBeenCalledWith("anime");
+    await user.click(screen.getByRole("radio", { name: "2×" }));
+    expect(onScale).toHaveBeenCalledWith(2);
+    await user.click(screen.getByRole("radio", { name: "8×" }));
+    expect(onScale).toHaveBeenCalledWith(8);
+    await user.click(screen.getByRole("button", { name: "Escolher pasta" }));
+    expect(onFolder).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Escolher destino" })).toBeEnabled();
+    expect(screen.getByText("origem_4x.png")).toBeInTheDocument();
+    expect(screen.getByText(/pode passar de 100 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/pergunta de novo/)).toBeInTheDocument();
+    expect(screen.queryByText(/ainda não/)).not.toBeInTheDocument();
   });
 });

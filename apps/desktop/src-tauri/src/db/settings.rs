@@ -97,6 +97,7 @@ pub struct UserSettings {
     pub inhibit_sleep: bool,
     pub queue_finish: QueueFinish,
     pub models_dir: Option<String>,
+    pub upscale_dir: Option<String>,
 }
 
 impl Default for UserSettings {
@@ -107,6 +108,7 @@ impl Default for UserSettings {
             inhibit_sleep: true,
             queue_finish: QueueFinish::None,
             models_dir: None,
+            upscale_dir: None,
         }
     }
 }
@@ -119,6 +121,7 @@ pub struct SettingsUpdate {
     pub inhibit_sleep: Option<bool>,
     pub queue_finish: Option<QueueFinish>,
     pub models_dir: Option<String>,
+    pub upscale_dir: Option<String>,
 }
 
 impl Database {
@@ -138,6 +141,7 @@ impl Database {
                 .and_then(QueueFinish::parse)
                 .unwrap_or(QueueFinish::None),
             models_dir: self.get("models_dir")?.filter(|value| !value.is_empty()),
+            upscale_dir: self.get("upscale_dir")?.filter(|value| !value.is_empty()),
         })
     }
 
@@ -166,6 +170,13 @@ impl Database {
                 Some(models_dir.as_str())
             })?;
         }
+        if let Some(upscale_dir) = &update.upscale_dir {
+            self.set_upscale_dir(if upscale_dir.is_empty() {
+                None
+            } else {
+                Some(upscale_dir.as_str())
+            })?;
+        }
         self.settings()
     }
 
@@ -184,11 +195,19 @@ impl Database {
     ///
     /// Falha se a escrita falhar.
     pub fn set_models_dir(&self, path: Option<&str>) -> Result<(), DbError> {
+        self.set_optional_path("models_dir", path)
+    }
+
+    fn set_upscale_dir(&self, path: Option<&str>) -> Result<(), DbError> {
+        self.set_optional_path("upscale_dir", path)
+    }
+
+    fn set_optional_path(&self, key: &str, path: Option<&str>) -> Result<(), DbError> {
         if let Some(value) = path.map(str::trim).filter(|value| !value.is_empty()) {
-            self.set("models_dir", value)
+            self.set(key, value)
         } else {
             let connection = self.lock()?;
-            connection.execute("DELETE FROM settings WHERE key = ?1", ["models_dir"])?;
+            connection.execute("DELETE FROM settings WHERE key = ?1", [key])?;
             Ok(())
         }
     }
@@ -440,6 +459,29 @@ mod tests {
         assert_eq!(update.theme, Some(Theme::Light));
         assert_eq!(update.inhibit_sleep, None);
         assert_eq!(update.queue_finish, None);
+        assert_eq!(update.upscale_dir, None);
+    }
+
+    #[test]
+    fn grava_e_apaga_a_pasta_de_ampliacao() {
+        let database = migrated();
+        database
+            .update_settings(&SettingsUpdate {
+                upscale_dir: Some("/tmp/ampliar".to_owned()),
+                ..SettingsUpdate::default()
+            })
+            .unwrap();
+        assert_eq!(
+            database.settings().unwrap().upscale_dir.as_deref(),
+            Some("/tmp/ampliar")
+        );
+        database
+            .update_settings(&SettingsUpdate {
+                upscale_dir: Some(String::new()),
+                ..SettingsUpdate::default()
+            })
+            .unwrap();
+        assert_eq!(database.settings().unwrap().upscale_dir, None);
     }
 
     #[test]

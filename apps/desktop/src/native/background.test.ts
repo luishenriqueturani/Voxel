@@ -10,6 +10,18 @@ describe("editFromPayload", () => {
       path: "/tmp/imagem_01_sem_fundo.png",
       transparent: true,
     });
+    expect(
+      editFromPayload({
+        preview: "bbbb",
+        path: "/tmp/foto.jpg",
+        transparent: false,
+        mime: "image/jpeg",
+      }),
+    ).toEqual({
+      src: "data:image/jpeg;base64,bbbb",
+      path: "/tmp/foto.jpg",
+      transparent: false,
+    });
   });
 
   it("ignora um evento incompleto", () => {

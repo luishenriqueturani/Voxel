@@ -271,6 +271,7 @@ mod tests {
                 caveat: None,
                 primary: false,
             }],
+            sidecars: Vec::new(),
         };
         let amd = machine(24 * 1024 * 1024 * 1024, Some(GpuVendor::Amd), true, false);
         assert_eq!(

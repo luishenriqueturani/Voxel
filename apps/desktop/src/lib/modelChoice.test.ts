@@ -40,6 +40,13 @@ describe("seletor de modelos", () => {
           kind: "background",
           architecture: null,
         },
+        {
+          id: "realesrgan-x4plus",
+          name: "Real-ESRGAN Foto 4×",
+          installed: true,
+          kind: "upscale",
+          architecture: null,
+        },
       ],
       "arquitetura desconhecida",
     );

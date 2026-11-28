@@ -11,7 +11,13 @@ export function selectableModels(
   unknownLabel: string,
 ): { id: string; name: string }[] {
   return library
-    .filter((model) => model.installed && model.kind !== "mesh" && model.kind !== "background")
+    .filter(
+      (model) =>
+        model.installed &&
+        model.kind !== "mesh" &&
+        model.kind !== "background" &&
+        model.kind !== "upscale",
+    )
     .map((model) => ({
       id: model.id,
       name:

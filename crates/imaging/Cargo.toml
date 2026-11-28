@@ -1,6 +1,6 @@
 [package]
 name = "voxel-imaging"
-description = "Remoção de fundo e utilidades de imagem do Voxel"
+description = "Remoção de fundo, upscale e utilidades de imagem do Voxel"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

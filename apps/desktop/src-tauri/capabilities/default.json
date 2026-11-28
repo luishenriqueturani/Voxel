@@ -25,6 +25,7 @@
     "allow-generation-defaults",
     "allow-open-edit-image",
     "allow-remove-background",
+    "allow-upscale-images",
     "allow-list-recent-prompts",
     "allow-has-older-prompts",
     "allow-list-older-prompts",

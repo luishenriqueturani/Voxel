@@ -118,12 +118,32 @@
     "changeHint": "Descreva como o resultado deve ficar. Esse texto entra na frente e pesa mais que o prompt de cima.",
     "needImage": "Abra ou gere uma imagem para variar ou pintar.",
     "needMask": "Pinte a área que deve mudar.",
-    "upscaleSoon": "Ampliação ainda não está disponível.",
+    "needUpscaleSource": "Abra uma imagem ou escolha uma pasta.",
+    "upscaleStyle": "Tipo",
+    "upscalePhoto": "Foto",
+    "upscaleAnime": "Anime",
+    "upscaleScale": "Escala",
+    "upscale2x": "2×",
+    "upscale4x": "4×",
+    "upscale8x": "8×",
+    "upscaleSource": "Origem",
+    "usingCurrent": "Usa a imagem aberta.",
+    "pickSource": "Escolher imagem",
+    "pickFolder": "Escolher pasta",
+    "clearFolder": "Tirar pasta",
+    "upscaleDest": "Salvar em",
+    "pickDest": "Escolher destino",
+    "clearDest": "Tirar destino",
+    "confirmDest": "Onde salvar a ampliação?",
+    "destConfirmHint": "Ao ampliar, o Voxel pergunta de novo para confirmar o destino.",
+    "usingDefaultDest": "Padrão de Configurações → Geral, ou ao lado da origem.",
+    "upscaleSizeHint": "4× multiplica os dois lados. Uma imagem em 4K vira cerca de 16K e pode passar de 100 MB.",
+    "upscaleSizeHint8": "8× é 4× e em seguida 2×. Uma imagem em 4K passa do limite de memória.",
     "hint": {
       "vary": "Quanto da imagem atual o modelo pode mudar. Baixa mantém a foto. Alta recria quase tudo.",
       "inpaint": "O pincel marca a área que o modelo recria. O resto da imagem fica.",
       "tile": "Gera uma textura que se repete sem emenda nas bordas.",
-      "upscale": "A opção já aparece para experimentar. A geração ainda não amplia."
+      "upscale": "Aumenta a resolução com Real-ESRGAN, 2×, 4× ou 8×, na imagem aberta ou numa pasta."
     },
     "tip": {
       "new": "Começa do texto, sem a imagem aberta.",
@@ -131,7 +151,12 @@
       "vary": "Muda a imagem atual.",
       "inpaint": "Recria só a área pintada.",
       "tile": "Textura que se repete sem emenda.",
-      "upscale": "Aumenta a resolução. Ainda sem efeito."
+      "upscale": "Aumenta a resolução, 2×, 4× ou 8×.",
+      "upscalePhoto": "Fotos e renders. Rede grande, usa mais GPU.",
+      "upscaleAnime": "Ilustração. Rede RRDB, bem mais pesada que o modelo de vídeo.",
+      "upscale2x": "Dobra os lados.",
+      "upscale4x": "Quadruplica os dois lados. 4K vira cerca de 16K.",
+      "upscale8x": "Oito vezes cada lado. 4× e depois 2× nativo. 4K não cabe."
     },
     "reference": "Referência",
     "pickReference": "Escolher imagem",
@@ -185,6 +210,11 @@
     "theme": "Tema",
     "themeLight": "Claro",
     "themeDark": "Escuro",
+    "upscaleFolder": "Pasta das ampliações",
+    "upscaleFolderHint": "Padrão para o 2×, 4× e 8×. Na hora de ampliar o Voxel pede de novo, com esta pasta já selecionada.",
+    "upscaleFolderDefault": "Ao lado da imagem de origem",
+    "upscaleFolderChoose": "Escolher pasta",
+    "upscaleFolderClear": "Usar o lado da origem",
     "logsHint": "Erros, avisos e o retrato desta máquina. Copie o relatório para abrir uma issue.",
     "copyReport": "Copiar relatório",
     "reportCopied": "Copiado",
@@ -480,6 +510,7 @@
     "preview": "Prévia da geração",
     "step": "Passo {{step}} de {{total}}",
     "image": "Imagem {{image}} de {{images}}",
+    "working": "Trabalhando…",
     "preparing": "Preparando o prompt. A imagem começa no primeiro passo."
   },
   "viewer": {
@@ -515,7 +546,10 @@
     "nextVersion": "Versão seguinte",
     "compare": "Comparar",
     "comparePrevious": "Anterior",
-    "compareCurrent": "Esta"
+    "compareCurrent": "Esta",
+    "compareBefore": "Antes",
+    "compareAfter": "Depois",
+    "compareSplit": "Divisor da comparação"
   },
   "meshPick": {
     "title": "Vistas para o 3D",
