@@ -21,6 +21,12 @@ pub fn is_qwen_image(path: &Path) -> bool {
     gguf_architecture(path).is_some_and(|arch| arch.starts_with("qwen_image"))
 }
 
+/// GGUF ou safetensors do Flux, pelo `general.architecture` ou pelos `double_blocks`.
+pub fn is_flux(path: &Path) -> bool {
+    gguf_architecture(path).is_some_and(|arch| arch == "flux" || arch.starts_with("flux"))
+        || safetensors_is_bare_flux(path)
+}
+
 /// Adaptador `LoRA`: não gera sozinho.
 pub fn is_lora(path: &Path) -> bool {
     if !path.is_file() {

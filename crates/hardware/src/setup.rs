@@ -106,7 +106,7 @@ pub fn image_setup(
 /// Argumentos da geração mínima, com o VAE forçado em fp16.
 #[must_use]
 pub fn generation_args(model: &Path, output: &Path, device: &str) -> Vec<String> {
-    vec![
+    let mut args = vec![
         "-m".to_owned(),
         model.display().to_string(),
         "-p".to_owned(),
@@ -129,7 +129,16 @@ pub fn generation_args(model: &Path, output: &Path, device: &str) -> Vec<String>
         r"^vae\.=f16".to_owned(),
         "--auto-fit".to_owned(),
         "on".to_owned(),
-    ]
+    ];
+    if device.to_ascii_lowercase().contains("rocm") {
+        args.extend([
+            "--flash-attn".to_owned(),
+            "off".to_owned(),
+            "--conv-direct".to_owned(),
+            "off".to_owned(),
+        ]);
+    }
+    args
 }
 
 /// Nomes de dispositivo do `--list-devices`, uma linha `nome<TAB>descrição`.
@@ -290,6 +299,12 @@ mod tests {
         assert!(args.contains(&"--backend".to_owned()));
         assert!(args.contains(&"Vulkan0".to_owned()));
         assert!(args.contains(&"4".to_owned()));
+        assert!(!args.contains(&"--flash-attn".to_owned()));
+        let rocm = generation_args(Path::new("modelo"), Path::new("saida.png"), "ROCm0");
+        assert!(
+            rocm.windows(2)
+                .any(|pair| pair[0] == "--flash-attn" && pair[1] == "off")
+        );
     }
 
     #[test]

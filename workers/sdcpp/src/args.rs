@@ -208,7 +208,7 @@ pub fn image_args(
         "--cfg-scale".to_owned(),
         job.cfg_scale.to_string(),
         "--sampling-method".to_owned(),
-        "euler_a".to_owned(),
+        crate::layout::sampling_method(model).to_owned(),
         "--backend".to_owned(),
         crate::layout::runtime_backend(model, device),
         "--tensor-type-rules".to_owned(),
@@ -216,7 +216,8 @@ pub fn image_args(
         "--auto-fit".to_owned(),
         "on".to_owned(),
     ]);
-    crate::layout::extend_runtime_flags(&mut args, model);
+    crate::layout::extend_runtime_flags(&mut args, model, device);
+    crate::layout::extend_rocm_flags(&mut args, device);
     if let Some(negative) = &job.negative_prompt {
         args.push("-n".to_owned());
         args.push(negative.clone());
@@ -262,17 +263,17 @@ pub fn decode_args(
         "-o".to_owned(),
         output.display().to_string(),
         "--backend".to_owned(),
-        crate::layout::runtime_backend(
-            model,
-            &if fallback.cpu {
-                format!("vae=cpu,{device}")
-            } else {
-                device.to_owned()
-            },
-        ),
+        {
+            let mut backend = crate::layout::runtime_backend(model, device);
+            if fallback.cpu {
+                backend.push_str(",vae=cpu");
+            }
+            backend
+        },
         "--tensor-type-rules".to_owned(),
         format!("^vae\\.={}", fallback.vae),
     ]);
+    crate::layout::extend_rocm_flags(&mut args, device);
     if fallback.tiling {
         args.push("--vae-tiling".to_owned());
     }
@@ -308,7 +309,7 @@ mod tests {
             "Vulkan0",
             DECODE_FALLBACKS[2],
         );
-        assert!(args.iter().any(|arg| arg == "vae=cpu,Vulkan0"));
+        assert!(args.iter().any(|arg| arg == "Vulkan0,vae=cpu"));
         assert!(args.iter().any(|arg| arg.contains("f32")));
     }
 
@@ -388,5 +389,40 @@ mod tests {
             },
         );
         assert!(tile.iter().any(|arg| arg == "--circular"));
+    }
+
+    #[test]
+    fn o_rocm_desliga_os_kernels_que_abortam() {
+        let request = Txt2ImgRequest {
+            job_id: "job".to_owned(),
+            prompt: "um quadrado".to_owned(),
+            negative_prompt: None,
+            model_id: "sd15".to_owned(),
+            output_path: "out.png".to_owned(),
+            steps: 4,
+            width: 512,
+            height: 512,
+            seed: 1,
+            cfg_scale: None,
+            circular: None,
+        };
+        let rocm = txt2img_args(
+            Path::new("modelo"),
+            Path::new("out.png"),
+            Path::new("prev.png"),
+            "ROCm0",
+            &request,
+        );
+        assert!(flag_is(&rocm, "--flash-attn", "off"));
+        assert!(flag_is(&rocm, "--conv-direct", "off"));
+        let vulkan = txt2img_args(
+            Path::new("modelo"),
+            Path::new("out.png"),
+            Path::new("prev.png"),
+            "Vulkan0",
+            &request,
+        );
+        assert!(!flag_is(&vulkan, "--flash-attn", "off"));
+        assert!(flag_is(&vulkan, "--sampling-method", "euler_a"));
     }
 }

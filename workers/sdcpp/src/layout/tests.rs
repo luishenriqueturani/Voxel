@@ -1,7 +1,7 @@
 use super::header::{bare_diffusion, is_lora, is_qwen_image};
 use super::{
-    extend_model, extend_runtime_flags, missing_parts, parts_for, runtime_backend,
-    tensor_type_rules,
+    extend_model, extend_rocm_flags, extend_runtime_flags, missing_parts, parts_for,
+    runtime_backend, sampling_method, tensor_type_rules,
 };
 
 fn touch(path: &std::path::Path) {
@@ -169,7 +169,10 @@ fn o_gguf_qwen_usa_llm_e_vae_ao_lado() {
     assert!(args.iter().any(|arg| arg == "--diffusion-model"));
     assert!(args.iter().any(|arg| arg == "--llm"));
     assert!(args.iter().any(|arg| arg == "--vae"));
-    assert_eq!(runtime_backend(&gguf, "Vulkan0"), "llm=cpu,Vulkan0");
+    assert_eq!(
+        runtime_backend(&gguf, "Vulkan0"),
+        "diffusion=Vulkan0,vae=Vulkan0,llm=cpu"
+    );
     assert_eq!(tensor_type_rules(&gguf, "Vulkan0"), r"^vae\.=f16");
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -182,6 +185,13 @@ fn o_gguf_qwen_sem_vizinhos_pede_vae_e_llm() {
     let gguf = root.join("qwen.gguf");
     write_qwen_gguf(&gguf);
     assert_eq!(missing_parts(&gguf), ["VAE", "LLM"]);
+    assert_eq!(sampling_method(&gguf), "euler");
+    assert_eq!(sampling_method(std::path::Path::new("modelo")), "euler_a");
+    let mut args = Vec::new();
+    extend_model(&mut args, &gguf);
+    assert!(args.iter().any(|arg| arg == "--diffusion-model"));
+    assert!(!args.iter().any(|arg| arg == "--clip_l"));
+    assert!(!args.iter().any(|arg| arg == "--t5xxl"));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -346,19 +356,22 @@ fn o_qwen_vai_no_llm() {
         args.windows(2)
             .any(|pair| pair[0] == "--tokenizer" && pair[1].ends_with("tokenizer/tokenizer.json"))
     );
-    assert_eq!(runtime_backend(&root, "Vulkan0"), "llm=cpu,Vulkan0");
+    assert_eq!(
+        runtime_backend(&root, "Vulkan0"),
+        "diffusion=Vulkan0,vae=Vulkan0,llm=cpu"
+    );
     assert_eq!(
         tensor_type_rules(&root, "Vulkan0"),
         r"^model\.=f16,^vae\.=f16,^text_encoders\.=f16"
     );
     assert_eq!(tensor_type_rules(&root, "ROCm0"), r"^vae\.=f16");
     let mut flags = Vec::new();
-    extend_runtime_flags(&mut flags, &root);
+    extend_runtime_flags(&mut flags, &root, "ROCm0");
     assert!(flags.iter().any(|arg| arg == "--disable-prefetch"));
     assert!(
         flags
             .windows(2)
-            .any(|pair| pair[0] == "--max-vram" && pair[1] == "-2")
+            .any(|pair| pair[0] == "--max-vram" && pair[1] == "ROCm0=5")
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -402,4 +415,22 @@ fn um_arquivo_comum_continua_no_checkpoint() {
     assert_eq!(parts.checkpoint.unwrap(), file);
     assert_eq!(runtime_backend(&file, "Vulkan0"), "Vulkan0");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn o_rocm_desliga_flash_attn_e_conv_direct() {
+    let mut rocm = Vec::new();
+    extend_rocm_flags(&mut rocm, "ROCm0");
+    assert_eq!(
+        rocm,
+        vec![
+            "--flash-attn".to_owned(),
+            "off".to_owned(),
+            "--conv-direct".to_owned(),
+            "off".to_owned(),
+        ]
+    );
+    let mut vulkan = Vec::new();
+    extend_rocm_flags(&mut vulkan, "Vulkan0");
+    assert!(vulkan.is_empty());
 }

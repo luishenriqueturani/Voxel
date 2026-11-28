@@ -11,7 +11,7 @@ mod tests;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-pub use header::{bare_diffusion, is_lora, is_qwen_image};
+pub use header::{bare_diffusion, is_flux, is_lora, is_qwen_image};
 pub use shared::{extend_lora, find_qwen_base, prompt_with_lora};
 
 /// Partes que o `sd-cli` abre em separado.
@@ -85,14 +85,37 @@ pub fn missing_parts(model: &Path) -> Vec<&'static str> {
         .collect()
 }
 
-/// Backend de execução. O LLM fica na CPU: uma camada do Qwen não cabe na VRAM.
+/// Amostragem da família. Qwen, Flux e o que usa T5/LLM são FLOW: `euler`, não `euler_a`.
+#[must_use]
+pub fn sampling_method(model: &Path) -> &'static str {
+    let parts = parts_for(model);
+    if is_qwen_image(model) || is_flux(model) || parts.llm.is_some() || parts.t5xxl.is_some() {
+        "euler"
+    } else {
+        "euler_a"
+    }
+}
+
+/// Backend de execução. O `sd-cli` trata um nome solto como backend principal;
+/// `llm=cpu,ROCm0` faz a CPU virar o principal e desliga o corte de grafo.
 #[must_use]
 pub fn runtime_backend(model: &Path, device: &str) -> String {
     if parts_for(model).llm.is_some() {
-        format!("llm=cpu,{device}")
+        format!("diffusion={device},vae={device},llm=cpu")
     } else {
         device.to_owned()
     }
+}
+
+/// No `ROCm` da RX 7600 o `--flash-attn` HIP MMA e o conv direct abortam com SIGSEGV.
+pub fn extend_rocm_flags(args: &mut Vec<String>, device: &str) {
+    if !device.to_ascii_lowercase().contains("rocm") {
+        return;
+    }
+    args.push("--flash-attn".to_owned());
+    args.push("off".to_owned());
+    args.push("--conv-direct".to_owned());
+    args.push("off".to_owned());
 }
 
 /// Tipo dos tensores. O Vulkan RADV não calcula BF16; o Qwen Image 2.1 Diffusers é BF16.
@@ -105,14 +128,18 @@ pub fn tensor_type_rules(model: &Path, device: &str) -> &'static str {
     }
 }
 
-/// Prefetch e orçamento de VRAM para o transformer do Qwen, que não cabe inteiro na GPU.
-pub fn extend_runtime_flags(args: &mut Vec<String>, model: &Path) {
+/// Prefetch e teto de VRAM para o transformer do Qwen. `-2` no `ROCm` enxerga
+/// 8 GiB livres (ignora o RADV) e desliga o corte de grafo se a CPU for o principal.
+pub fn extend_runtime_flags(args: &mut Vec<String>, model: &Path, device: &str) {
     if parts_for(model).llm.is_none() {
         return;
     }
     args.push("--disable-prefetch".to_owned());
+    if device.to_ascii_lowercase().starts_with("cpu") {
+        return;
+    }
     args.push("--max-vram".to_owned());
-    args.push("-2".to_owned());
+    args.push(format!("{device}=5"));
 }
 
 fn uses_gguf(model: &Path) -> bool {
