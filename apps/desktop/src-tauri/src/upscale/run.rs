@@ -8,8 +8,7 @@ use std::time::{Duration, Instant};
 
 use voxel_imaging::{
     command_args, finish_upscale, looks_like_blank, looks_like_corrupt, looks_like_crash,
-    looks_like_oom, output_is_heavy, prepare_input, reencode_as_png, temp_work_with,
-    tiles_for_path,
+    looks_like_oom, prepare_input, reencode_as_png, temp_work_with, tile_count_for, tiles_for_path,
 };
 use voxel_models::Catalog;
 
@@ -18,6 +17,8 @@ use crate::probe::isolate;
 
 const SINGLE_LIMIT: Duration = Duration::from_mins(10);
 const FOLDER_LIMIT: Duration = Duration::from_mins(30);
+const NONE: u32 = u32::MAX;
+const GPU_SPAN: u32 = 90;
 const BAD_OUTPUT: &str = "a placa gerou um arquivo inválido. Tente 4× ou uma imagem menor.";
 const HEAVY_OUTPUT: &str =
     "esta imagem é grande demais para esta escala. Tente 4× ou uma imagem menor.";
@@ -77,23 +78,22 @@ pub fn run(job: &RunJob<'_>, on_progress: &mut impl FnMut(u32)) -> Result<(), St
                     || looks_like_blank(&error) =>
             {
                 last = error;
+                std::thread::sleep(Duration::from_millis(400));
             }
             Err(error) => return Err(error),
         }
     }
     if looks_like_blank(&last) {
-        return Err(BLACK_OUTPUT.to_owned());
+        return Err(with_detail(BLACK_OUTPUT, &last));
     }
     if looks_like_corrupt(&last) {
-        return Err(BAD_OUTPUT.to_owned());
+        return Err(with_detail(BAD_OUTPUT, &last));
     }
-    if looks_like_oom(&last)
-        || (looks_like_crash(&last) && output_is_heavy(job.input, job.scale, job.tight_tiles))
-    {
-        return Err(HEAVY_OUTPUT.to_owned());
+    if looks_like_oom(&last) {
+        return Err(with_detail(HEAVY_OUTPUT, &last));
     }
     if looks_like_crash(&last) {
-        return Err(GPU_CRASH.to_owned());
+        return Err(with_detail(GPU_CRASH, &last));
     }
     Err(last)
 }
@@ -233,14 +233,16 @@ fn spawn(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     isolate(&mut command);
-    apply_radv_llvm(&mut command);
+    apply_gpu_env(&mut command);
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let percent = Arc::new(AtomicU32::new(0));
-    let progress = Arc::clone(&percent);
-    let stdout_handle = std::thread::spawn(move || read_progress(stdout, &progress));
-    let stderr_handle = std::thread::spawn(move || read_pipe(stderr));
+    let percent = Arc::new(AtomicU32::new(NONE));
+    let stdout_progress = Arc::clone(&percent);
+    let stderr_progress = Arc::clone(&percent);
+    let stdout_handle = std::thread::spawn(move || read_progress(stdout, &stdout_progress));
+    let stderr_handle = std::thread::spawn(move || read_progress(stderr, &stderr_progress));
+    let tiles = tile_count_for(job.input, job.tile);
     let started = Instant::now();
     let status = loop {
         if jobs.stopped() {
@@ -248,7 +250,11 @@ fn spawn(
             let _ = child.wait();
             return Err("cancelado".to_owned());
         }
-        on_progress(percent.load(Ordering::Relaxed));
+        on_progress(shown_progress(
+            percent.load(Ordering::Relaxed),
+            tiles,
+            started.elapsed(),
+        ));
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() > job.limit => {
@@ -273,25 +279,31 @@ fn spawn(
     ))
 }
 
-fn apply_radv_llvm(command: &mut Command) {
-    let current = std::env::var("RADV_DEBUG").unwrap_or_default();
-    if current.split(',').any(|part| part.trim() == "llvm") {
-        return;
+/// O LLVM do RADV não entra em build de release: imprime o aviso, reduz as filas
+/// (`queueT=0`) e depois de alguns passes a GPU cai em SIGSEGV em qualquer escala.
+fn apply_gpu_env(command: &mut Command) {
+    command.env("MESA_SHADER_CACHE_DISABLE", "1");
+    match strip_llvm_debug(&std::env::var("RADV_DEBUG").unwrap_or_default()) {
+        Some(value) => {
+            command.env("RADV_DEBUG", value);
+        }
+        None => {
+            command.env_remove("RADV_DEBUG");
+        }
     }
-    let value = if current.trim().is_empty() {
-        "llvm".to_owned()
-    } else {
-        format!("{current},llvm")
-    };
-    command.env("RADV_DEBUG", value);
 }
 
-fn read_pipe(pipe: Option<impl Read>) -> String {
-    let mut buffer = String::new();
-    if let Some(mut pipe) = pipe {
-        let _ = pipe.read_to_string(&mut buffer);
+fn strip_llvm_debug(current: &str) -> Option<String> {
+    let filtered: Vec<&str> = current
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty() && *part != "llvm")
+        .collect();
+    if filtered.is_empty() {
+        None
+    } else {
+        Some(filtered.join(","))
     }
-    buffer
 }
 
 fn read_progress(pipe: Option<impl Read>, percent: &AtomicU32) -> String {
@@ -312,14 +324,52 @@ fn read_progress(pipe: Option<impl Read>, percent: &AtomicU32) -> String {
     text
 }
 
-fn parse_percent(line: &str) -> Option<u32> {
-    let trimmed = line.trim().trim_end_matches('%').trim();
-    let value: f32 = trimmed.parse().ok()?;
-    if !(0.0..=100.0).contains(&value) {
-        return None;
+/// O binário escreve `25.00%` no stderr a cada tile (`fprintf(stderr, "%.2f%%\\n", ...)`).
+fn parse_percent(text: &str) -> Option<u32> {
+    let mut best = None;
+    for token in text.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '%')) {
+        let Some(number) = token.strip_suffix('%') else {
+            continue;
+        };
+        if number.is_empty() {
+            continue;
+        }
+        let Ok(value) = number.parse::<f32>() else {
+            continue;
+        };
+        if (0.0..=100.0).contains(&value) {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            {
+                best = Some(value.round() as u32);
+            }
+        }
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    Some(value.round() as u32)
+    best
+}
+
+/// O ncnn imprime `i / n * 100` depois do tile `i` (0-based). Contamos o tile acabado
+/// e deixamos folga para gravar o PNG.
+fn from_realesrgan(reported: u32, tiles: u32) -> u32 {
+    let tiles = tiles.max(1);
+    let index = reported.saturating_mul(tiles).saturating_add(50) / 100;
+    let completed = index.saturating_add(1).min(tiles);
+    completed.saturating_mul(GPU_SPAN) / tiles
+}
+
+fn busy_estimate(elapsed: Duration) -> u32 {
+    let capped = elapsed.min(Duration::from_mins(1));
+    let ms = u32::try_from(capped.as_millis()).unwrap_or(60_000);
+    ms.saturating_mul(6).div_ceil(1000).min(75)
+}
+
+fn shown_progress(raw: u32, tiles: u32, elapsed: Duration) -> u32 {
+    if raw == NONE {
+        if tiles <= 1 {
+            return busy_estimate(elapsed);
+        }
+        return 0;
+    }
+    from_realesrgan(raw, tiles)
 }
 
 fn describe_status(status: ExitStatus) -> String {
@@ -335,13 +385,21 @@ fn describe_status(status: ExitStatus) -> String {
     }
 }
 
+fn with_detail(message: &str, detail: &str) -> String {
+    let tail = detail.trim();
+    if tail.is_empty() || tail == message {
+        return message.to_owned();
+    }
+    format!("{message}\n{tail}")
+}
+
 fn format_failure(binary: &Path, status: ExitStatus, detail: &str) -> String {
     let code = describe_status(status);
     let tail: String = detail
         .trim()
         .chars()
         .rev()
-        .take(400)
+        .take(800)
         .collect::<String>()
         .chars()
         .rev()
@@ -358,12 +416,48 @@ fn format_failure(binary: &Path, status: ExitStatus, detail: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_percent;
+    use std::io::Cursor;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    use super::{
+        GPU_CRASH, NONE, from_realesrgan, parse_percent, read_progress, shown_progress,
+        strip_llvm_debug, with_detail,
+    };
 
     #[test]
-    fn le_o_percentual_do_stdout() {
+    fn le_o_percentual_do_stderr() {
         assert_eq!(parse_percent("25.00%"), Some(25));
-        assert_eq!(parse_percent(" 100 "), Some(100));
+        assert_eq!(parse_percent("0.00%"), Some(0));
+        assert_eq!(parse_percent("16.67%"), Some(17));
+        assert_eq!(parse_percent("100.00%"), Some(100));
+        assert_eq!(
+            parse_percent("[0 AMD Radeon RX 7600 (RADV NAVI33)]  queueC=2[8]"),
+            None
+        );
         assert_eq!(parse_percent("fopen failed"), None);
+        let percent = AtomicU32::new(NONE);
+        let text = read_progress(
+            Some(Cursor::new("[0 AMD]\n0.00%\n25.00%\n50.00%\n")),
+            &percent,
+        );
+        assert!(text.contains("25.00%"));
+        assert_eq!(percent.load(Ordering::Relaxed), 50);
+    }
+
+    #[test]
+    fn o_percentual_conta_o_tile_acabado() {
+        assert_eq!(from_realesrgan(0, 1), 90);
+        assert_eq!(from_realesrgan(0, 4), 22);
+        assert_eq!(from_realesrgan(75, 4), 90);
+        assert_eq!(shown_progress(NONE, 1, Duration::from_secs(2)), 12);
+        assert_eq!(shown_progress(NONE, 12, Duration::from_secs(2)), 0);
+        assert_eq!(shown_progress(0, 1, Duration::from_secs(2)), 90);
+        assert!(
+            with_detail(GPU_CRASH, "realesrgan falhou (sinal: 11 (SIGSEGV))").contains("SIGSEGV")
+        );
+        assert_eq!(strip_llvm_debug("llvm"), None);
+        assert_eq!(strip_llvm_debug("hang,llvm"), Some("hang".to_owned()));
+        assert_eq!(strip_llvm_debug(""), None);
     }
 }

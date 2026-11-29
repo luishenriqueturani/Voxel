@@ -21,7 +21,13 @@ import type { GalleryItem, PromptEntry } from "../../native/history";
 import { pickMeshImages } from "../../native/mesh";
 import { loadStoredSettings } from "../../native/settings";
 import type { PromptTemplate } from "../../native/templates";
-import { defaultUpscaleDest, pickUpscaleDest, pickUpscaleFolder } from "../../native/upscale";
+import {
+  defaultUpscaleDest,
+  pickUpscaleDest,
+  pickUpscaleFolder,
+  resolvedUpscaleDest,
+  shouldAskUpscaleDest,
+} from "../../native/upscale";
 import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/button";
 import { GalleryView } from "./GalleryView";
@@ -311,14 +317,17 @@ export function WorkspaceView({
     if (source === null) {
       return;
     }
-    const chosen = await pickUpscaleDest(
-      t("edit.confirmDest"),
-      source,
-      upscaleScale,
-      upscaleFolder !== null,
-      upscaleDest,
-      upscaleDir,
-    );
+    const folder = upscaleFolder !== null;
+    const chosen = shouldAskUpscaleDest(upscaleDest, upscaleDir)
+      ? await pickUpscaleDest(
+          t("edit.confirmDest"),
+          source,
+          upscaleScale,
+          folder,
+          upscaleDest,
+          upscaleDir,
+        )
+      : resolvedUpscaleDest(source, upscaleScale, folder, upscaleDest, upscaleDir);
     if (chosen === null) {
       return;
     }

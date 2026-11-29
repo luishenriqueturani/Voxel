@@ -10,7 +10,7 @@ use crate::ImagingError;
 
 pub use io::{PaddedInput, finish_upscale, prepare_input, reencode_as_png};
 
-/// Preset de conteúdo: foto (RRDB) ou ilustração (RRDB anime).
+/// Foto ou ilustração.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpscaleStyle {
     Photo,
@@ -40,7 +40,6 @@ pub struct UpscalePlan {
     pub model_name: &'static str,
     pub native_scale: u8,
     pub downscale: bool,
-    /// Segunda passagem 2× nativa. Evita gerar um PNG 16× só para reduzir.
     pub extra: Option<UpscalePass>,
 }
 
@@ -50,42 +49,44 @@ const NATIVE_2X: UpscalePass = UpscalePass {
     native_scale: 2,
 };
 
-/// Lado maior aceito no PNG de saída. Acima disso a VRAM e a crate de imagem estouram.
+const ANIME_4X: UpscalePass = UpscalePass {
+    model_id: "realesr-animevideov3-x4",
+    model_name: "realesr-animevideov3-x4",
+    native_scale: 4,
+};
+
 pub const MAX_OUTPUT_EDGE: u32 = 16_384;
 
-fn weights(style: UpscaleStyle) -> (&'static str, &'static str) {
-    match style {
-        UpscaleStyle::Photo => ("realesrgan-x4plus", "realesrgan-x4plus"),
-        UpscaleStyle::Anime => ("realesrgan-x4plus-anime", "RealESRGAN_x4plus_anime_6B"),
+/// Anime usa o par nativo do binário; o 6B cai em SIGSEGV.
+#[must_use]
+pub fn plan(style: UpscaleStyle, scale: UpscaleScale) -> UpscalePlan {
+    match (style, scale) {
+        (UpscaleStyle::Photo, UpscaleScale::Two) => photo(true, None),
+        (UpscaleStyle::Photo, UpscaleScale::Four) => photo(false, None),
+        (UpscaleStyle::Photo, UpscaleScale::Eight) => photo(false, Some(NATIVE_2X)),
+        (UpscaleStyle::Anime, UpscaleScale::Two) => pass(NATIVE_2X, None),
+        (UpscaleStyle::Anime, UpscaleScale::Four) => pass(ANIME_4X, None),
+        (UpscaleStyle::Anime, UpscaleScale::Eight) => pass(ANIME_4X, Some(NATIVE_2X)),
     }
 }
 
-/// Combina tipo e fator no modelo NCNN e na redução, se faltar peso 2×.
-#[must_use]
-pub fn plan(style: UpscaleStyle, scale: UpscaleScale) -> UpscalePlan {
-    let (model_id, model_name) = weights(style);
-    match scale {
-        UpscaleScale::Four => UpscalePlan {
-            model_id,
-            model_name,
-            native_scale: 4,
-            downscale: false,
-            extra: None,
-        },
-        UpscaleScale::Two => UpscalePlan {
-            model_id,
-            model_name,
-            native_scale: 4,
-            downscale: true,
-            extra: None,
-        },
-        UpscaleScale::Eight => UpscalePlan {
-            model_id,
-            model_name,
-            native_scale: 4,
-            downscale: false,
-            extra: Some(NATIVE_2X),
-        },
+fn photo(downscale: bool, extra: Option<UpscalePass>) -> UpscalePlan {
+    UpscalePlan {
+        model_id: "realesrgan-x4plus",
+        model_name: "realesrgan-x4plus",
+        native_scale: 4,
+        downscale,
+        extra,
+    }
+}
+
+fn pass(first: UpscalePass, extra: Option<UpscalePass>) -> UpscalePlan {
+    UpscalePlan {
+        model_id: first.model_id,
+        model_name: first.model_name,
+        native_scale: first.native_scale,
+        downscale: false,
+        extra,
     }
 }
 
@@ -204,7 +205,7 @@ pub fn command_args(
         "-t".to_owned(),
         tile.to_string(),
         "-j".to_owned(),
-        "1:2:1".to_owned(),
+        "1:1:1".to_owned(),
         "-f".to_owned(),
         output_format(output).to_owned(),
     ]
@@ -306,6 +307,25 @@ pub const TILE_TIGHT: [u32; 3] = [512, 384, 256];
 
 /// Acima disto um único tile estoura a VRAM; Full HD 4× (7680) ainda cabe.
 const WHOLE_OUTPUT_EDGE: u32 = 8_192;
+
+/// Quantos tiles o ncnn usa com este `-t`. O percentual no stderr avança um por tile.
+#[must_use]
+pub fn tile_count(width: u32, height: u32, tile: u32) -> u32 {
+    if tile == 0 || tile >= width.max(height).max(1) {
+        return 1;
+    }
+    width
+        .max(1)
+        .div_ceil(tile)
+        .saturating_mul(height.max(1).div_ceil(tile))
+}
+
+/// `tile_count` lendo o cabeçalho da imagem.
+#[must_use]
+pub fn tile_count_for(path: &Path, tile: u32) -> u32 {
+    let (width, height) = image::image_dimensions(path).unwrap_or((1, 1));
+    tile_count(width, height, tile)
+}
 
 /// Lista de tiles. Full HD em 4× vai num tile só (sem emenda); se sair preto, cai para 512/384/256.
 #[must_use]
@@ -435,7 +455,7 @@ mod tests {
         UpscaleScale, UpscaleStyle, chosen_file_dest, chosen_folder_dest, command_args,
         folder_upscale, halve_png, is_image_file, list_images, looks_like_blank,
         looks_like_corrupt, looks_like_crash, looks_like_oom, output_size, plan, sibling_upscale,
-        tile_attempts,
+        tile_attempts, tile_count,
     };
 
     #[test]
@@ -445,8 +465,13 @@ mod tests {
         assert!(two.downscale);
         assert_eq!(two.native_scale, 4);
         let anime = plan(UpscaleStyle::Anime, UpscaleScale::Two);
-        assert_eq!(anime.model_id, "realesrgan-x4plus-anime");
-        assert!(anime.downscale);
+        assert_eq!(anime.model_id, "realesr-animevideov3-x2");
+        assert!(!anime.downscale);
+        assert_eq!(anime.native_scale, 2);
+        assert_eq!(
+            plan(UpscaleStyle::Anime, UpscaleScale::Four).model_id,
+            "realesr-animevideov3-x4"
+        );
         let eight = plan(UpscaleStyle::Photo, UpscaleScale::Eight);
         let extra = eight.extra.expect("8× tem segunda passagem");
         assert_eq!(extra.model_id, "realesr-animevideov3-x2");
@@ -522,7 +547,7 @@ mod tests {
         );
         assert!(args.windows(2).any(|pair| pair == ["-s", "4"]));
         assert!(args.windows(2).any(|pair| pair == ["-t", "0"]));
-        assert!(args.windows(2).any(|pair| pair == ["-j", "1:2:1"]));
+        assert!(args.windows(2).any(|pair| pair == ["-j", "1:1:1"]));
         assert!(args.windows(2).any(|pair| pair == ["-f", "png"]));
         let jpg = command_args(
             Path::new("/in.png"),
@@ -542,6 +567,8 @@ mod tests {
         assert!(!looks_like_crash("fopen failed"));
         assert_eq!(tile_attempts(1920, 1080, 4, false)[0], 1920);
         assert_eq!(tile_attempts(7680, 4320, 2, true)[0], 512);
+        assert_eq!(tile_count(1920, 1080, 1920), 1);
+        assert_eq!(tile_count(1920, 1080, 512), 12);
         assert!(looks_like_blank("a GPU devolveu uma imagem preta"));
         assert!(looks_like_corrupt(
             "imagem: Format error decoding Png: Corrupt deflate stream. InvalidDistanceCode"

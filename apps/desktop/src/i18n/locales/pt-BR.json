@@ -135,7 +135,7 @@
     "pickDest": "Escolher destino",
     "clearDest": "Tirar destino",
     "confirmDest": "Onde salvar a ampliação?",
-    "destConfirmHint": "Ao ampliar, o Voxel pergunta de novo para confirmar o destino.",
+    "destConfirmHint": "Sem pasta padrão em Configurações, o Voxel pergunta onde salvar.",
     "usingDefaultDest": "Padrão de Configurações → Geral, ou ao lado da origem.",
     "upscaleSizeHint": "4× multiplica os dois lados. Uma imagem em 4K vira cerca de 16K e pode passar de 100 MB.",
     "upscaleSizeHint8": "8× é 4× e em seguida 2×. Uma imagem em 4K passa do limite de memória.",

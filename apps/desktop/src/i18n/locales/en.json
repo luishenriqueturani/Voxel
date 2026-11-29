@@ -135,7 +135,7 @@
     "pickDest": "Choose destination",
     "clearDest": "Clear destination",
     "confirmDest": "Where should the upscale be saved?",
-    "destConfirmHint": "When you upscale, Voxel asks again to confirm the destination.",
+    "destConfirmHint": "If no default folder is set in Settings, Voxel asks where to save.",
     "usingDefaultDest": "The default from Settings → General, or beside the source.",
     "upscaleSizeHint": "4× multiplies both sides. A 4K image becomes about 16K and can exceed 100 MB.",
     "upscaleSizeHint8": "8× is 4× then a native 2×. A 4K image exceeds the memory limit.",

@@ -13,6 +13,14 @@ vi.mock("../../native/generation", async (importOriginal) => {
   };
 });
 
+vi.mock("../../native/settings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../native/settings")>();
+  return {
+    ...actual,
+    loadStoredSettings: vi.fn(async () => null),
+  };
+});
+
 vi.mock("../../native/upscale", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../native/upscale")>();
   return {
@@ -21,6 +29,7 @@ vi.mock("../../native/upscale", async (importOriginal) => {
   };
 });
 
+import { loadStoredSettings } from "../../native/settings";
 import { pickUpscaleDest } from "../../native/upscale";
 import type { GenerationParams } from "./PromptPanel";
 import { WorkspaceView } from "./WorkspaceView";
@@ -38,6 +47,8 @@ const params: GenerationParams = {
 
 afterEach(() => {
   localStorage.removeItem("voxel.modelPresets");
+  vi.mocked(loadStoredSettings).mockResolvedValue(null);
+  vi.mocked(pickUpscaleDest).mockClear();
 });
 
 function View({
@@ -241,11 +252,49 @@ describe("WorkspaceView", () => {
     await user.click(screen.getByRole("radio", { name: "Ampliar" }));
     await user.click(screen.getByRole("button", { name: "Ampliar" }));
     await waitFor(() => expect(onGenerate).toHaveBeenCalledOnce());
-    expect(pickUpscaleDest).toHaveBeenCalled();
-    vi.mocked(pickUpscaleDest).mockResolvedValueOnce(null);
-    onGenerate.mockClear();
+    expect(pickUpscaleDest).toHaveBeenCalledOnce();
+  });
+
+  it("cancela a ampliação se o diálogo de destino for fechado", async () => {
+    const user = userEvent.setup();
+    const onGenerate = vi.fn();
+    vi.mocked(pickUpscaleDest).mockResolvedValue(null);
+    render(
+      <View
+        shown="data:image/png;base64,aaaa"
+        sourcePath="/tmp/origem.png"
+        onGenerate={onGenerate}
+      />,
+    );
+    await user.click(screen.getByRole("radio", { name: "Edição" }));
+    await user.click(screen.getByRole("radio", { name: "Ampliar" }));
     await user.click(screen.getByRole("button", { name: "Ampliar" }));
-    await waitFor(() => expect(pickUpscaleDest).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(pickUpscaleDest).toHaveBeenCalledOnce());
     expect(onGenerate).not.toHaveBeenCalled();
+  });
+
+  it("não pede destino quando há pasta padrão", async () => {
+    const user = userEvent.setup();
+    const onGenerate = vi.fn();
+    vi.mocked(loadStoredSettings).mockResolvedValue({
+      language: null,
+      theme: null,
+      inhibitSleep: true,
+      queueFinish: "none",
+      upscaleDir: "/tmp/ampliar",
+    });
+    render(
+      <View
+        shown="data:image/png;base64,aaaa"
+        sourcePath="/tmp/origem.png"
+        onGenerate={onGenerate}
+      />,
+    );
+    await waitFor(() => expect(loadStoredSettings).toHaveBeenCalled());
+    await user.click(screen.getByRole("radio", { name: "Edição" }));
+    await user.click(screen.getByRole("radio", { name: "Ampliar" }));
+    await user.click(screen.getByRole("button", { name: "Ampliar" }));
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledOnce());
+    expect(pickUpscaleDest).not.toHaveBeenCalled();
   });
 });

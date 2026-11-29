@@ -152,7 +152,7 @@ describe("EditControls", () => {
     expect(screen.getByRole("button", { name: "Escolher destino" })).toBeEnabled();
     expect(screen.getByText("origem_4x.png")).toBeInTheDocument();
     expect(screen.getByText(/pode passar de 100 MB/)).toBeInTheDocument();
-    expect(screen.getByText(/pergunta de novo/)).toBeInTheDocument();
+    expect(screen.getByText(/pasta padrão/)).toBeInTheDocument();
     expect(screen.queryByText(/ainda não/)).not.toBeInTheDocument();
   });
 });

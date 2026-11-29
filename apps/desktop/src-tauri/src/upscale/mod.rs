@@ -281,7 +281,7 @@ fn run_mapped(
             let mapped = from
                 .saturating_add(percent.saturating_mul(span) / 100)
                 .min(100);
-            if mapped != last {
+            if mapped > last {
                 last = mapped;
                 emit_progress(app, mapped);
             }

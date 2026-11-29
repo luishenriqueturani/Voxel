@@ -36,6 +36,31 @@ function isResult(value: unknown): value is NativeResult {
   );
 }
 
+function hasPath(value: string | null | undefined): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/** Só pergunta o destino quando não há pasta padrão nem um arquivo já escolhido. */
+export function shouldAskUpscaleDest(
+  dest: string | null | undefined,
+  defaultDir: string | null | undefined,
+): boolean {
+  return !hasPath(dest) && !hasPath(defaultDir);
+}
+
+export function resolvedUpscaleDest(
+  source: string,
+  scale: UpscaleScale,
+  folder: boolean,
+  dest?: string | null,
+  defaultDir?: string | null,
+): string {
+  if (hasPath(dest)) {
+    return dest.trim();
+  }
+  return defaultUpscaleDest(source, scale, folder, defaultDir);
+}
+
 export function defaultUpscaleDest(
   source: string,
   scale: UpscaleScale,

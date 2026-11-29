@@ -21,7 +21,7 @@ pub use upscale::{
     folder_upscale, halve_png, is_image_file, list_images, looks_like_blank, looks_like_corrupt,
     looks_like_crash, looks_like_oom, output_is_heavy, output_size, plan, prepare_input,
     reencode_as_png, sibling_upscale, temp_native, temp_work, temp_work_with, tile_attempts,
-    tiles_for_path,
+    tile_count, tile_count_for, tiles_for_path,
 };
 
 /// PNG com o alfa já resolvido, pronto para a prévia.
