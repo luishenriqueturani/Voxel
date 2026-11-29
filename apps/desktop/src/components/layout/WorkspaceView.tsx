@@ -213,6 +213,7 @@ export function WorkspaceView({
   const [presetMode, setPresetMode] = useState<"edit" | "generate" | null>(null);
   const [presetAsk, setPresetAsk] = useState<PresetAsk | null>(null);
   const seenSource = useRef(sourcePath);
+  const paintSrcRef = useRef(shown);
   if (seenSource.current !== sourcePath) {
     seenSource.current = sourcePath;
     if (maskPng !== null) {
@@ -221,6 +222,9 @@ export function WorkspaceView({
     if (upscaleDest !== null) {
       setUpscaleDest(null);
     }
+  }
+  if (!generating && shown !== null) {
+    paintSrcRef.current = shown;
   }
   useEffect(() => {
     let cancelled = false;
@@ -269,7 +273,8 @@ export function WorkspaceView({
       setMosaic(true);
     }
   }, [editMode]);
-  const painting = editMode === "inpaint" && shown !== null && !showGallery && !generating;
+  const inpaintOpen = editMode === "inpaint" && shown !== null && !showGallery;
+  const painting = inpaintOpen && !generating;
   useEffect(() => {
     if (gallerySignal > 0) {
       setShowGallery(true);
@@ -498,51 +503,59 @@ export function WorkspaceView({
                 onOpenGeneration(item);
               }}
             />
-          ) : painting && shown !== null ? (
-            <MaskEditor
-              src={shown}
-              onMask={setMaskPng}
-              canRevert={canUndoEdit}
-              onRevert={onUndoEdit}
-            />
           ) : (
-            <ImageViewer
-              src={shown}
-              mosaic={mosaic && !generating}
-              onToggleMosaic={() => setMosaic((open) => !open)}
-              step={step}
-              image={image}
-              images={images}
-              total={total}
-              generating={generating}
-              canSave={canSave}
-              canRegenerate={canRegenerate}
-              canRemove={canRemove}
-              removing={removing}
-              transparent={transparent}
-              index={index}
-              count={count}
-              onPrevious={onPrevious}
-              onNext={onNext}
-              onSave={onSave}
-              onCopy={onCopy}
-              onRegenerate={onRegenerate}
-              onEdit={() => {
-                setShowGallery(false);
-                if (editMode === "new") {
-                  setEditMode("inpaint");
-                }
-              }}
-              onRemoveBackground={onRemoveBackground}
-              onSendTo3d={onSendTo3d}
-              meshFiles={meshFiles}
-              canUndo={canUndoEdit}
-              onUndo={onUndoEdit}
-              versions={versions}
-              versionIndex={versionIndex}
-              onSelectVersion={onSelectVersion}
-              previousSrc={previousSrc}
-            />
+            <>
+              {inpaintOpen && paintSrcRef.current !== null ? (
+                <div className={generating ? "hidden" : "flex h-full min-h-0 w-full"}>
+                  <MaskEditor
+                    src={paintSrcRef.current}
+                    mask={maskPng}
+                    onMask={setMaskPng}
+                    canRevert={canUndoEdit}
+                    onRevert={onUndoEdit}
+                  />
+                </div>
+              ) : null}
+              {inpaintOpen && !generating ? null : (
+                <ImageViewer
+                  src={shown}
+                  mosaic={mosaic && !generating}
+                  onToggleMosaic={() => setMosaic((open) => !open)}
+                  step={step}
+                  image={image}
+                  images={images}
+                  total={total}
+                  generating={generating}
+                  canSave={canSave}
+                  canRegenerate={canRegenerate}
+                  canRemove={canRemove}
+                  removing={removing}
+                  transparent={transparent}
+                  index={index}
+                  count={count}
+                  onPrevious={onPrevious}
+                  onNext={onNext}
+                  onSave={onSave}
+                  onCopy={onCopy}
+                  onRegenerate={onRegenerate}
+                  onEdit={() => {
+                    setShowGallery(false);
+                    if (editMode === "new") {
+                      setEditMode("inpaint");
+                    }
+                  }}
+                  onRemoveBackground={onRemoveBackground}
+                  onSendTo3d={onSendTo3d}
+                  meshFiles={meshFiles}
+                  canUndo={canUndoEdit}
+                  onUndo={onUndoEdit}
+                  versions={versions}
+                  versionIndex={versionIndex}
+                  onSelectVersion={onSelectVersion}
+                  previousSrc={previousSrc}
+                />
+              )}
+            </>
           )}
         </div>
         {meshPick !== null ? (

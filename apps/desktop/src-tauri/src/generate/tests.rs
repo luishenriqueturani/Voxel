@@ -76,6 +76,11 @@ fn a_proporcao_entra_na_grade_de_64() {
     assert_eq!(super::limits_of(&request).count, 12);
     request.count = 0;
     assert_eq!(super::limits_of(&request).count, 1);
+    request.cfg = 700.0;
+    request.family = "qwen".to_owned();
+    assert_eq!(super::limits_of(&request).cfg.to_bits(), 4.0_f64.to_bits());
+    request.family = "sd15".to_owned();
+    assert_eq!(super::limits_of(&request).cfg.to_bits(), 12.0_f64.to_bits());
 }
 
 #[test]

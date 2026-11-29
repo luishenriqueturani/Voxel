@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskFromPaint, paintDisk, paintHasInk, strokePoints } from "./mask";
+import { maskFromPaint, paintDisk, paintFromMask, paintHasInk, strokePoints } from "./mask";
 
 describe("máscara", () => {
   it("pinta um disco, apaga com a borracha e vira branco na máscara", () => {
@@ -22,5 +22,18 @@ describe("máscara", () => {
     expect(points.length).toBeGreaterThan(1);
     expect(points.at(-1)).toEqual({ x: 10, y: 0 });
     expect(strokePoints(null, { x: 1, y: 1 }, 4)).toEqual([{ x: 1, y: 1 }]);
+  });
+
+  it("devolve o overlay a partir da máscara branca", () => {
+    const mask = new Uint8ClampedArray(4);
+    mask[0] = 255;
+    mask[1] = 255;
+    mask[2] = 255;
+    mask[3] = 255;
+    const paint = paintFromMask(1, 1, mask);
+    expect(paint[0]).toBe(255);
+    expect(paint[1]).toBe(40);
+    expect(paint[3]).toBe(140);
+    expect(paintFromMask(1, 1, new Uint8ClampedArray(4))[3]).toBe(0);
   });
 });

@@ -99,7 +99,7 @@
       "resolution": "Lado maior da imagem. 512 é mais rápido. 1024 usa mais memória e demora mais.",
       "aspect": "Formato do quadro. Horizontal é mais largo. Vertical é mais alto.",
       "steps": "Vezes que o modelo refina a imagem. Mais passos detalham mais e demoram mais.",
-      "cfg": "Quanto a imagem obedece ao prompt. Baixo fica mais solto. Alto fica mais fiel.",
+      "cfg": "Quanto a imagem obedece ao prompt. Neste modelo, de {{min}} a {{max}}. Baixo fica mais solto. Alto fica mais fiel.",
       "seed": "Número que repete a mesma imagem. Vazio sorteia outra.",
       "count": "Quantas imagens gerar em sequência. Cada uma usa a seed seguinte."
     }

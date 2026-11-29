@@ -2,6 +2,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { Settings } from "lucide-react";
 import { type DragEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useCfgFamily } from "../../lib/cfgFamily";
 import type { EditMode, UpscaleScale, UpscaleStyle } from "../../lib/edit";
 import { imagePaths } from "../../lib/mesh";
 import type { MeshOrigin } from "../../lib/meshViews";
@@ -155,6 +156,7 @@ export function PromptPanel({
   onCancel = ignoreCancel,
   onImageDrop,
 }: PromptPanelProps) {
+  const cfgFamily = useCfgFamily(modelId);
   const { t } = useTranslation();
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
@@ -304,7 +306,7 @@ export function PromptPanel({
                   }
                 }}
               >
-                <ModelSettings params={params} onChange={onParamsChange} />
+                <ModelSettings params={params} onChange={onParamsChange} family={cfgFamily} />
                 {outputMode === "3d" ? (
                   <MeshOptimizeFields params={params} onChange={onParamsChange} />
                 ) : null}

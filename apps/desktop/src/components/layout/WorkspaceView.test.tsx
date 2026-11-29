@@ -59,6 +59,7 @@ function View({
   onGenerate = vi.fn(),
   onParamsChange = vi.fn(),
   onImageBackendChange = vi.fn(),
+  generating = false,
 }: {
   shown: string | null;
   sourcePath: string | null;
@@ -67,6 +68,7 @@ function View({
   onGenerate?: () => void;
   onParamsChange?: (params: GenerationParams) => void;
   onImageBackendChange?: (backend: string) => void;
+  generating?: boolean;
 }) {
   const editRef = useRef<EditPayload>(blankEdit);
   return (
@@ -84,7 +86,7 @@ function View({
       onImageBackendChange={onImageBackendChange}
       outputMode="2d"
       onOutputModeChange={vi.fn()}
-      generating={false}
+      generating={generating}
       locked={false}
       onGenerate={onGenerate}
       sourcePath={sourcePath}
@@ -235,6 +237,17 @@ describe("WorkspaceView", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Família" })).toHaveValue("qwen");
+  });
+
+  it("mantém o pincel da máscara enquanto a geração corre", async () => {
+    const user = userEvent.setup();
+    const image = "data:image/png;base64,aaaa";
+    const { rerender } = render(<View shown={image} sourcePath="/tmp/origem.png" />);
+    await user.click(screen.getByRole("radio", { name: "Edição" }));
+    await user.click(screen.getByRole("radio", { name: "Pintar" }));
+    expect(screen.getByRole("slider", { name: "Pincel" })).toBeInTheDocument();
+    rerender(<View shown={image} sourcePath="/tmp/origem.png" generating />);
+    expect(screen.getByRole("slider", { name: "Pincel" })).toBeInTheDocument();
   });
 
   it("abre a pintura da imagem gerada pelo painel direito", async () => {

@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import type { GenerationParams, OutputMode } from "../components/layout/PromptPanel";
+import { cfgFamilyFor } from "../lib/cfgFamily";
 import { rememberRun } from "../lib/debugReport";
 import { blankEdit, canStartEdit, type EditPayload, generationRequest } from "../lib/edit";
 import { blockIfBadConfig } from "../lib/generationGate";
@@ -19,7 +20,7 @@ import {
   meshViewsOf,
   pickForPath,
 } from "../lib/meshViews";
-import { explicitBackend, paramsForRun, presetFor } from "../lib/modelPreset";
+import { explicitBackend, paramsForRun } from "../lib/modelPreset";
 import {
   type GalleryImage,
   type GenerationProgress,
@@ -125,7 +126,7 @@ function noteRun(
 ): void {
   rememberRun({
     modelId,
-    family: presetFor(modelId)?.family ?? "desconhecida",
+    family: cfgFamilyFor(modelId) ?? "desconhecida",
     backend,
     mode,
     edit,
@@ -314,7 +315,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
                 seed,
                 blankEdit,
                 backend,
-                presetFor(modelId)?.family,
+                cfgFamilyFor(modelId) ?? undefined,
               ),
               (progress) => {
                 setFrame((current) => frameFrom(progress, current));
@@ -403,7 +404,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
             seed,
             edit,
             backend,
-            presetFor(modelId)?.family,
+            cfgFamilyFor(modelId) ?? undefined,
           ),
           (progress) => {
             setFrame((current) => frameFrom(progress, current));

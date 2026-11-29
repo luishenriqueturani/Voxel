@@ -63,6 +63,17 @@ describe("preset do modelo", () => {
     expect(explicitBackend("peso.safetensors")).toBeNull();
   });
 
+  it("corta o CFG gravado na faixa da família", () => {
+    savePreset("peso.safetensors", {
+      family: "qwen",
+      resolution: 1024,
+      steps: 25,
+      cfg: 700,
+      backend: "vulkan",
+    });
+    expect(presetFor("peso.safetensors")?.cfg).toBe(4);
+  });
+
   it("reconhece as famílias do preset", () => {
     expect(isModelFamily("qwen")).toBe(true);
     expect(isModelFamily("flux")).toBe(true);

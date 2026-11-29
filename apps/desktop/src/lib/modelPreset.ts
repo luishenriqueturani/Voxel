@@ -1,4 +1,5 @@
 import type { GenerationParams } from "../components/layout/PromptPanel";
+import { clampCfg } from "./cfgRange";
 
 export const MODEL_FAMILIES = ["sd15", "sdxl", "flux", "qwen"] as const;
 export const IMAGE_BACKENDS = ["vulkan", "rocm", "cuda", "cpu"] as const;
@@ -133,7 +134,7 @@ function asPreset(value: unknown): ModelPreset | null {
   if (!Number.isFinite(preset.steps) || preset.steps < 1) {
     return null;
   }
-  if (!Number.isFinite(preset.cfg) || preset.cfg <= 0) {
+  if (!Number.isFinite(preset.cfg)) {
     return null;
   }
   const backend = isImageBackend(preset.backend) ? preset.backend : "vulkan";
@@ -141,7 +142,7 @@ function asPreset(value: unknown): ModelPreset | null {
     family: preset.family,
     resolution: preset.resolution,
     steps: preset.steps,
-    cfg: preset.cfg,
+    cfg: clampCfg(preset.family, preset.cfg),
     backend,
   };
 }

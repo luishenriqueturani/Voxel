@@ -1,4 +1,5 @@
 import type { GenerationRequest } from "../native/generation";
+import { clampCfg } from "./cfgRange";
 
 export type EditMode = "new" | "vary" | "inpaint" | "tile" | "upscale";
 
@@ -91,7 +92,7 @@ export function generationRequest(
     width: params.width,
     height: params.height,
     steps: params.steps,
-    cfg: params.cfg,
+    cfg: clampCfg(family, params.cfg),
     seed,
     count: params.count,
     mode: image.mode,

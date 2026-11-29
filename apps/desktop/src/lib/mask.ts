@@ -77,3 +77,22 @@ export function maskFromPaint(
   }
   return mask;
 }
+
+export function paintFromMask(
+  width: number,
+  height: number,
+  mask: Uint8ClampedArray,
+): Uint8ClampedArray {
+  const paint = new Uint8ClampedArray(width * height * 4);
+  const last = Math.min(mask.length, paint.length);
+  for (let index = 0; index < last; index += 4) {
+    if ((mask[index] ?? 0) <= 127) {
+      continue;
+    }
+    paint[index] = 255;
+    paint[index + 1] = 40;
+    paint[index + 2] = 40;
+    paint[index + 3] = 140;
+  }
+  return paint;
+}

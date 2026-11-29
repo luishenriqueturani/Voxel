@@ -1,6 +1,7 @@
 import { Info } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { cfgRange } from "../../lib/cfgRange";
 import {
   ASPECTS,
   type AspectRatio,
@@ -8,6 +9,7 @@ import {
   type GenerationParams,
 } from "../../lib/promptParams";
 import { Select } from "../ui/select";
+import { CfgField } from "./CfgField";
 
 const HORIZONTAL = new Set(["4:3", "3:2", "16:9", "21:9"]);
 
@@ -31,13 +33,16 @@ function withShape(
 export function ModelSettings({
   params,
   onChange,
+  family = null,
 }: {
   params: GenerationParams;
   onChange: (params: GenerationParams) => void;
+  family?: string | null;
 }) {
   const { t } = useTranslation();
   const set = (patch: Partial<GenerationParams>) => onChange({ ...params, ...patch });
   const [pinned, setPinned] = useState<string | null>(null);
+  const cfg = cfgRange(family);
 
   function toggleHint(id: string) {
     setPinned((current) => (current === id ? null : id));
@@ -109,19 +114,16 @@ export function ModelSettings({
       <SettingField
         id="generation-cfg"
         label={t("panel.cfg")}
-        hint={t("panel.hint.cfg")}
+        hint={t("panel.hint.cfg", { min: cfg.min, max: cfg.max })}
         pinned={pinned === "cfg"}
         onToggle={() => toggleHint("cfg")}
       >
-        <input
+        <CfgField
           id="generation-cfg"
-          type="number"
+          family={family}
           value={params.cfg}
-          min={0}
-          max={30}
-          step={0.5}
           className={fieldClass}
-          onChange={(event) => set({ cfg: Number(event.target.value) })}
+          onChange={(value) => set({ cfg: value })}
         />
       </SettingField>
       <SettingField

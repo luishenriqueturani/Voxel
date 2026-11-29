@@ -77,4 +77,17 @@ describe("MaskEditor", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+
+  it("não apaga a máscara salva ao recarregar a imagem", () => {
+    const onMask = vi.fn();
+    render(
+      <MaskEditor
+        src="data:image/png;base64,aaaa"
+        mask="data:image/png;base64,bbbb"
+        onMask={onMask}
+      />,
+    );
+    loadMask();
+    expect(onMask).not.toHaveBeenCalled();
+  });
 });

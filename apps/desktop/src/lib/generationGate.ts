@@ -1,4 +1,5 @@
 import { inspectGeneration, type ModelCheck } from "../native/generation";
+import { rememberCfgFamily } from "./cfgFamily";
 import { isModelFamily, presetFor, requestPreset } from "./modelPreset";
 
 export async function blockIfBadConfig(
@@ -16,6 +17,7 @@ export async function blockIfBadConfig(
   if (check === null) {
     return false;
   }
+  rememberCfgFamily(modelId, check.family);
   if (
     check.family !== null &&
     isModelFamily(check.family) &&

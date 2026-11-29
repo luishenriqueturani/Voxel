@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use voxel_hardware::{GenerationDefaults, Profile, defaults_for};
-use voxel_models::Catalog;
+use voxel_models::{Catalog, clamp_cfg, family_of};
 use voxel_protocol::{ImageBackend, LoadModelRequest, ModelKind, WorkerEvent, WorkerProcess};
 
 use crate::image_job::{self, ImageCall};
@@ -190,7 +190,11 @@ pub fn generate(
         &bins,
     )?;
     config::refuse(&model, &request.family, backend, &bins)?;
-    let limits = limits_of(request);
+    let mut cfg_request = request.clone();
+    if let Some(found) = family_of(&model) {
+        found.as_str().clone_into(&mut cfg_request.family);
+    }
+    let limits = limits_of(&cfg_request);
     let ctx = RenderCtx {
         app,
         database,
@@ -367,11 +371,7 @@ fn limits_of(request: &GenerateRequest) -> Limits {
         width: snap_side(request.width),
         height: snap_side(request.height),
         steps: i64::from(request.steps.clamp(1, 500)),
-        cfg: if request.cfg.is_finite() {
-            request.cfg.clamp(0.0, 30.0)
-        } else {
-            7.0
-        },
+        cfg: clamp_cfg(&request.family, request.cfg),
         count: request.count.max(1),
     }
 }

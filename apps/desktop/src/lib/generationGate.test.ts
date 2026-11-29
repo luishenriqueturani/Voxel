@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { inspectGeneration } from "../native/generation";
+import { cfgFamilyFor, rememberCfgFamily } from "./cfgFamily";
 import { blockIfBadConfig } from "./generationGate";
 import { onPresetRequest, savePreset } from "./modelPreset";
 
@@ -26,9 +27,11 @@ describe("checagem local antes de gerar", () => {
     });
     const reportFailure = vi.fn();
     expect(await blockIfBadConfig("qwen.gguf", "rocm", reportFailure)).toBe(true);
+    expect(cfgFamilyFor("qwen.gguf")).toBe("qwen");
     expect(ask).toHaveBeenCalledWith({ family: "qwen", reason: "mismatch" });
     expect(reportFailure).not.toHaveBeenCalled();
     stop();
+    rememberCfgFamily("qwen.gguf", null);
     localStorage.removeItem("voxel.modelPresets");
   });
 

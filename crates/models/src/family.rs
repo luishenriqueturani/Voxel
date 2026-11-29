@@ -49,6 +49,36 @@ impl ImageFamily {
             _ => None,
         }
     }
+
+    #[must_use]
+    pub const fn cfg_min(self) -> f64 {
+        match self {
+            Self::Qwen | Self::Flux => 1.0,
+            Self::Sdxl => 4.0,
+            Self::Sd15 => 5.0,
+        }
+    }
+
+    #[must_use]
+    pub const fn cfg_max(self) -> f64 {
+        match self {
+            Self::Qwen | Self::Flux => 4.0,
+            Self::Sdxl => 8.0,
+            Self::Sd15 => 12.0,
+        }
+    }
+}
+
+/// CFG na faixa da família. Sem família reconhecida, mantém o teto antigo (0–30).
+#[must_use]
+pub fn clamp_cfg(family: &str, cfg: f64) -> f64 {
+    let (min, max) =
+        ImageFamily::from_id(family).map_or((0.0, 30.0), |item| (item.cfg_min(), item.cfg_max()));
+    if cfg.is_finite() {
+        cfg.clamp(min, max)
+    } else {
+        min
+    }
 }
 
 /// Família efetiva do checkpoint, da pasta Diffusers ou do GGUF.
@@ -180,7 +210,7 @@ fn has_dir(root: &Path, folder: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImageFamily, family_from_arch, family_of, missing_parts};
+    use super::{ImageFamily, clamp_cfg, family_from_arch, family_of, missing_parts};
     use crate::import::inspect_file;
 
     fn write_gguf(path: &std::path::Path, architecture: &str) {
@@ -218,6 +248,19 @@ mod tests {
             Some(ImageFamily::Sd15)
         );
         assert_eq!(family_from_arch("unknown"), None);
+    }
+
+    #[test]
+    fn o_cfg_obedece_a_faixa_da_familia() {
+        assert_eq!(clamp_cfg("qwen", 700.0).to_bits(), 4.0_f64.to_bits());
+        assert_eq!(clamp_cfg("flux", 0.0).to_bits(), 1.0_f64.to_bits());
+        assert_eq!(clamp_cfg("sdxl", 12.0).to_bits(), 8.0_f64.to_bits());
+        assert_eq!(clamp_cfg("sd15", 1.0).to_bits(), 5.0_f64.to_bits());
+        assert_eq!(clamp_cfg("sd15", 7.0).to_bits(), 7.0_f64.to_bits());
+        assert_eq!(
+            clamp_cfg("desconhecida", 700.0).to_bits(),
+            30.0_f64.to_bits()
+        );
     }
 
     #[test]

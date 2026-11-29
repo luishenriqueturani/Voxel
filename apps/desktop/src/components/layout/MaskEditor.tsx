@@ -1,10 +1,11 @@
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { maskFromPaint, paintDisk, paintHasInk, strokePoints } from "../../lib/mask";
+import { maskFromPaint, paintDisk, paintFromMask, paintHasInk, strokePoints } from "../../lib/mask";
 import { Button } from "../ui/button";
 
 type MaskEditorProps = {
   src: string;
+  mask?: string | null;
   onMask: (png: string | null) => void;
   canRevert?: boolean;
   onRevert?: () => void;
@@ -28,8 +29,27 @@ function ignoreRevert() {
   return undefined;
 }
 
+function restorePaint(canvas: HTMLCanvasElement, maskSrc: string, ctx: CanvasRenderingContext2D) {
+  const image = new Image();
+  image.addEventListener("load", () => {
+    const scratch = document.createElement("canvas");
+    scratch.width = canvas.width;
+    scratch.height = canvas.height;
+    const scratchCtx = scratch.getContext("2d");
+    if (scratchCtx === null) {
+      return;
+    }
+    scratchCtx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const maskPixels = scratchCtx.getImageData(0, 0, canvas.width, canvas.height);
+    const overlay = paintFromMask(canvas.width, canvas.height, maskPixels.data);
+    ctx.putImageData(imageFromPixels(overlay, canvas.width, canvas.height), 0, 0);
+  });
+  image.src = maskSrc;
+}
+
 export function MaskEditor({
   src,
+  mask = null,
   onMask,
   canRevert = false,
   onRevert = ignoreRevert,
@@ -187,6 +207,13 @@ export function MaskEditor({
               canvas.height = height;
               undoRef.current = [];
               setCanUndo(false);
+              const ctx = canvas.getContext("2d");
+              if (mask !== null) {
+                if (ctx !== null) {
+                  restorePaint(canvas, mask, ctx);
+                }
+                return;
+              }
               onMask(null);
             }}
           />

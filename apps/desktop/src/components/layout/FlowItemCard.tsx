@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCfgFamily } from "../../lib/cfgFamily";
 import {
   clampItemCount,
   type FlowItem,
@@ -14,6 +15,7 @@ import { extraNegative } from "../../lib/templatePrompt";
 import type { PromptTemplate } from "../../native/templates";
 import { Button } from "../ui/button";
 import { Select } from "../ui/select";
+import { CfgField } from "./CfgField";
 import { ASPECTS, type AspectRatio, frameSize } from "./PromptPanel";
 import { PromptTemplateSelect } from "./PromptTemplateSelect";
 
@@ -217,6 +219,7 @@ function ImageFields({
 }) {
   const { t } = useTranslation();
   const overrides = item.overrides;
+  const cfgFamily = useCfgFamily(resolved.model2d);
   return (
     <>
       <Field label={t("panel.count")}>
@@ -278,15 +281,12 @@ function ImageFields({
         />
       </Field>
       <Field label={t("panel.cfg")}>
-        <input
-          type="number"
-          min={0}
-          max={30}
-          step={0.5}
-          aria-label={t("panel.cfg")}
-          className={fieldClass}
+        <CfgField
+          family={cfgFamily}
           value={resolved.cfg}
-          onChange={(event) => onOverrides({ ...overrides, cfg: Number(event.target.value) })}
+          className={fieldClass}
+          aria-label={t("panel.cfg")}
+          onChange={(cfg) => onOverrides({ ...overrides, cfg })}
         />
       </Field>
     </>

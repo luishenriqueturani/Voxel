@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { clampCfg } from "../../lib/cfgRange";
 import {
   IMAGE_BACKENDS,
   type ImageBackendId,
@@ -60,7 +61,7 @@ export function ModelPresetDialog({
       backend,
       resolution: initial.resolution,
       steps: initial.steps,
-      cfg: initial.cfg,
+      cfg: clampCfg(family, initial.cfg),
     });
   }
 

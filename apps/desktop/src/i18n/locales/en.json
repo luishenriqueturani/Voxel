@@ -99,7 +99,7 @@
       "resolution": "The long side of the image. 512 is faster. 1024 uses more memory and time.",
       "aspect": "The frame shape. Horizontal is wider. Vertical is taller.",
       "steps": "How many times the model refines the image. More steps add detail and take longer.",
-      "cfg": "How closely the image follows the prompt. Low is looser. High sticks closer.",
+      "cfg": "How closely the image follows the prompt. For this model, {{min}} to {{max}}. Low is looser. High sticks closer.",
       "seed": "Number that repeats the same image. Empty picks a new one.",
       "count": "How many images to generate in a row. Each one uses the next seed."
     }

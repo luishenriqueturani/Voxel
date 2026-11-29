@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStartEdit, generationRequest } from "./edit";
+import { blankEdit, canStartEdit, generationRequest } from "./edit";
 
 const params = { width: 512, height: 512, steps: 20, cfg: 7, count: 1 };
 
@@ -82,6 +82,9 @@ describe("generationRequest", () => {
       upscaleFolder: null,
     });
     expect(upscale).toMatchObject({ mode: "new", sourcePath: null });
+
+    const qwen = generationRequest("gato", "", "qwen", params, 3, blankEdit, undefined, "qwen");
+    expect(qwen.cfg).toBe(4);
     expect(
       canStartEdit({
         mode: "upscale",
