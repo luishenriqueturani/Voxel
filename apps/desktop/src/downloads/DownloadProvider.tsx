@@ -11,7 +11,7 @@ import type { DownloadJob, DownloadSnapshot } from "./queueState";
 
 export type DownloadApi = DownloadSnapshot & {
   enqueueCatalog: (id: string, label: string) => void;
-  enqueueHub: (pkg: HubPackage) => void;
+  enqueueHub: (pkg: HubPackage, library?: string) => void;
 };
 
 const idle: DownloadApi = {

@@ -74,11 +74,13 @@ describe("execução da fila", () => {
         },
       ],
     };
-    enqueueHubDownload(pkg);
+    enqueueHubDownload(pkg, "/mnt/qwen");
     await vi.waitUntil(() => getDownloadSnapshot().active === null);
     expect(seen).toEqual(["a.safetensors", "b.safetensors"]);
     expect(downloadHubModel).toHaveBeenCalledTimes(2);
     expect(vi.mocked(downloadHubModel).mock.calls[0]?.[1]).toBe(pkg);
+    expect(vi.mocked(downloadHubModel).mock.calls[0]?.[2]).toBe("/mnt/qwen");
     expect(vi.mocked(downloadHubModel).mock.calls[1]?.[1]).toBe(pkg);
+    expect(vi.mocked(downloadHubModel).mock.calls[1]?.[2]).toBe("/mnt/qwen");
   });
 });

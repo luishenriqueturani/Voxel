@@ -92,8 +92,13 @@ pub fn run() {
             list_models,
             import_model,
             remove_model,
+            move_model,
             models_directory,
             set_models_directory,
+            models::dir::list_models_libraries,
+            models::dir::add_models_library,
+            models::dir::forget_models_library,
+            models::dir::recommend_models_library,
             python_env::python_environment_status,
             python_env::note_3d_intent,
             python_env::await_python_environment,
@@ -368,8 +373,10 @@ fn list_models(
     database: State<'_, Database>,
     paths: State<'_, AppPaths>,
 ) -> Result<Vec<models::ListedModel>, String> {
-    let mut listed =
-        models::list_models(&models::folder(&paths, &database), &models::current_facts())?;
+    let mut listed = models::list_models(
+        &models::libraries(&paths, &database),
+        &models::current_facts(),
+    )?;
     if discover().model.is_some()
         && let Some(model) = listed.iter_mut().find(|model| model.id == "sd15")
     {
@@ -384,13 +391,24 @@ fn import_model(
     database: State<'_, Database>,
     paths: State<'_, AppPaths>,
     path: String,
+    library: Option<String>,
 ) -> Result<models::ListedModel, String> {
     let facts = models::current_facts();
-    models::import_model(
-        &models::folder(&paths, &database),
+    let dirs = models::libraries(&paths, &database);
+    let last = database
+        .models_library_last()
+        .map_err(|error| error.to_string())?;
+    let (listed, dest) = models::import_into(
+        &dirs,
         std::path::Path::new(&path),
+        library.as_deref(),
+        last.as_deref(),
         &facts,
-    )
+    )?;
+    database
+        .set_models_library_last(Some(&dest.display().to_string()))
+        .map_err(|error| error.to_string())?;
+    Ok(listed)
 }
 
 #[tauri::command]
@@ -400,7 +418,26 @@ fn remove_model(
     paths: State<'_, AppPaths>,
     filename: String,
 ) -> Result<(), String> {
-    models::remove_model(&models::folder(&paths, &database), &filename)
+    models::remove_from_any(&models::libraries(&paths, &database), &filename)
+}
+
+/// Fora da thread da janela, para o progresso pintar enquanto os arquivos passam.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+async fn move_model(
+    app: AppHandle,
+    database: State<'_, Database>,
+    paths: State<'_, AppPaths>,
+    filename: String,
+    library: String,
+) -> Result<(), String> {
+    let database = database.inner().clone();
+    let paths = paths.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        models::move_with_progress(&app, &database, &paths, &filename, &library)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

@@ -198,6 +198,53 @@ impl Database {
         self.set_optional_path("models_dir", path)
     }
 
+    /// Pastas extras de modelos, além da principal.
+    ///
+    /// # Errors
+    ///
+    /// Falha se a leitura ou o JSON gravado for inválido.
+    pub fn models_libraries(&self) -> Result<Vec<String>, DbError> {
+        let raw = self.get("models_libraries")?;
+        let Some(text) = raw.filter(|value| !value.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        serde_json::from_str(&text).map_err(|_| DbError::Invalid("bibliotecas inválidas"))
+    }
+
+    /// Grava as pastas extras. Lista vazia esquece a chave.
+    ///
+    /// # Errors
+    ///
+    /// Falha se a escrita falhar.
+    pub fn set_models_libraries(&self, paths: &[String]) -> Result<(), DbError> {
+        if paths.is_empty() {
+            return self.set_optional_path("models_libraries", None);
+        }
+        let encoded =
+            serde_json::to_string(paths).map_err(|_| DbError::Invalid("bibliotecas inválidas"))?;
+        self.set("models_libraries", &encoded)
+    }
+
+    /// Última biblioteca escolhida para gravar um modelo.
+    ///
+    /// # Errors
+    ///
+    /// Falha se a leitura do banco falhar.
+    pub fn models_library_last(&self) -> Result<Option<String>, DbError> {
+        Ok(self
+            .get("models_library_last")?
+            .filter(|value| !value.is_empty()))
+    }
+
+    /// Lembra a biblioteca usada no último download ou importação.
+    ///
+    /// # Errors
+    ///
+    /// Falha se a escrita falhar.
+    pub fn set_models_library_last(&self, path: Option<&str>) -> Result<(), DbError> {
+        self.set_optional_path("models_library_last", path)
+    }
+
     fn set_upscale_dir(&self, path: Option<&str>) -> Result<(), DbError> {
         self.set_optional_path("upscale_dir", path)
     }
@@ -499,5 +546,24 @@ mod tests {
         assert_eq!(QueueFinish::parse("poweroff"), Some(QueueFinish::PowerOff));
         assert_eq!(QueueFinish::PowerOff.as_str(), "poweroff");
         assert_eq!(QueueFinish::parse("reboot"), None);
+    }
+
+    #[test]
+    fn as_bibliotecas_extras_gravam_em_json() {
+        let database = migrated();
+        database
+            .set_models_libraries(&["/mnt/qwen".to_owned(), "/mnt/flux".to_owned()])
+            .unwrap();
+        assert_eq!(
+            database.models_libraries().unwrap(),
+            vec!["/mnt/qwen".to_owned(), "/mnt/flux".to_owned()]
+        );
+        database.set_models_library_last(Some("/mnt/qwen")).unwrap();
+        assert_eq!(
+            database.models_library_last().unwrap().as_deref(),
+            Some("/mnt/qwen")
+        );
+        database.set_models_libraries(&[]).unwrap();
+        assert!(database.models_libraries().unwrap().is_empty());
     }
 }

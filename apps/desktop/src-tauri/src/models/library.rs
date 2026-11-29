@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -57,23 +58,33 @@ pub fn current_facts() -> MachineFacts {
     }
 }
 
-/// Lista o catálogo e os arquivos da pasta de modelos.
+/// Lista o catálogo e os arquivos das pastas de modelos.
 ///
 /// # Errors
 ///
 /// Falha se o catálogo ou a pasta não puderem ser lidos.
-pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>, String> {
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+pub fn list_models(dirs: &[PathBuf], facts: &MachineFacts) -> Result<Vec<ListedModel>, String> {
     let catalog = Catalog::bundled().map_err(|error| error.to_string())?;
+    for (index, dir) in dirs.iter().enumerate() {
+        if index == 0 || dir.exists() {
+            std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        }
+    }
     let mut listed = Vec::new();
+    let mut seen = HashSet::new();
     for model in &catalog.models {
         let filename = model.filename.clone();
-        let path = dir.join(&filename);
-        let installed = path.is_file()
-            && model
-                .sidecars
-                .iter()
-                .all(|sidecar| dir.join(&sidecar.filename).is_file());
+        let found = dirs.iter().find_map(|dir| {
+            let path = dir.join(&filename);
+            let complete = path.is_file()
+                && model
+                    .sidecars
+                    .iter()
+                    .all(|sidecar| dir.join(&sidecar.filename).is_file());
+            complete.then_some(path)
+        });
+        let installed = found.is_some();
+        seen.insert(filename.clone());
         listed.push(describe(Entry {
             id: &model.id,
             name: &model.name,
@@ -85,52 +96,16 @@ pub fn list_models(dir: &Path, facts: &MachineFacts) -> Result<Vec<ListedModel>,
             seal: compatibility(model, facts),
             architecture: None,
             kind: kind_name(model.kind),
-            path: installed.then_some(path),
+            path: found,
         }));
     }
-    let mut extras = std::fs::read_dir(dir)
-        .map_err(|error| error.to_string())?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            is_weight(path)
-                && !catalog
-                    .models
-                    .iter()
-                    .any(|model| path.ends_with(&model.filename))
-        })
-        .collect::<Vec<_>>();
-    extras.sort();
-    for path in extras {
-        let Some(filename) = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .map(ToOwned::to_owned)
-        else {
+    for dir in dirs {
+        if !dir.exists() {
             continue;
-        };
-        let info = inspect_file(&path).ok();
-        let bytes = info
-            .as_ref()
-            .map(|info| info.bytes)
-            .or_else(|| path.metadata().ok().map(|meta| meta.len()))
-            .unwrap_or(0);
-        let architecture = info.map(|info| info.architecture);
-        listed.push(describe(Entry {
-            id: &filename,
-            name: &filename,
-            license: "",
-            bytes,
-            filename: &filename,
-            installed: true,
-            catalog: false,
-            seal: estimate_by_size(bytes, facts.vram_bytes),
-            kind: import_kind(architecture.as_deref()),
-            architecture,
-            path: Some(path),
-        }));
+        }
+        append_extras(dir, &catalog, facts, &mut listed, &mut seen)?;
+        append_packages(dir, facts, &mut listed, &mut seen)?;
     }
-    append_packages(dir, facts, &mut listed)?;
     Ok(listed)
 }
 
@@ -172,6 +147,71 @@ pub fn import_model(
         architecture: Some(info.architecture),
         path: Some(destination),
     }))
+}
+
+/// Copia o peso para a biblioteca da família, ou para a pedida.
+///
+/// # Errors
+///
+/// Falha se a extensão não servir, o arquivo já existir ou a cópia falhar.
+pub fn import_into(
+    dirs: &[PathBuf],
+    source: &Path,
+    requested: Option<&str>,
+    last: Option<&str>,
+    facts: &MachineFacts,
+) -> Result<(ListedModel, PathBuf), String> {
+    let name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let hint = inspect_file(source).ok().map_or_else(
+        || name.to_owned(),
+        |info| format!("{name} {}", info.architecture),
+    );
+    let dir = super::place::pick_library(dirs, requested, &hint, last);
+    let listed = import_model(&dir, source, facts)?;
+    Ok((listed, dir))
+}
+
+/// Arquivo do catálogo ou pacote instalado em qualquer biblioteca.
+///
+/// # Errors
+///
+/// Falha se o id não estiver em nenhuma pasta.
+pub fn resolve_weight(dirs: &[PathBuf], model_id: &str) -> Result<PathBuf, String> {
+    let catalog = Catalog::bundled().ok();
+    for folder in dirs {
+        if let Some(model) = catalog
+            .as_ref()
+            .and_then(|catalog| catalog.models.iter().find(|model| model.id == model_id))
+        {
+            let installed = folder.join(&model.filename);
+            if installed.is_file() {
+                return Ok(installed);
+            }
+        }
+        if let Ok(path) = super::package_store::resolve_installed(folder, model_id) {
+            return Ok(path);
+        }
+    }
+    Err("modelo ausente".to_owned())
+}
+
+/// Apaga o arquivo na biblioteca que o contém.
+///
+/// # Errors
+///
+/// Falha se nenhuma pasta tiver o arquivo.
+pub fn remove_from_any(dirs: &[PathBuf], filename: &str) -> Result<(), String> {
+    let mut last_error = "arquivo ausente".to_owned();
+    for dir in dirs {
+        match remove_model(dir, filename) {
+            Ok(()) => return Ok(()),
+            Err(error) => last_error = error,
+        }
+    }
+    Err(last_error)
 }
 
 /// Apaga um arquivo da pasta de modelos.
@@ -319,12 +359,71 @@ fn view_reason(reason: Reason) -> ListedReason {
     }
 }
 
+fn append_extras(
+    dir: &Path,
+    catalog: &Catalog,
+    facts: &MachineFacts,
+    listed: &mut Vec<ListedModel>,
+    seen: &mut HashSet<String>,
+) -> Result<(), String> {
+    let mut extras = std::fs::read_dir(dir)
+        .map_err(|error| error.to_string())?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            is_weight(path)
+                && !catalog
+                    .models
+                    .iter()
+                    .any(|model| path.ends_with(&model.filename))
+        })
+        .collect::<Vec<_>>();
+    extras.sort();
+    for path in extras {
+        let Some(filename) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(ToOwned::to_owned)
+        else {
+            continue;
+        };
+        if !seen.insert(filename.clone()) {
+            continue;
+        }
+        let info = inspect_file(&path).ok();
+        let bytes = info
+            .as_ref()
+            .map(|info| info.bytes)
+            .or_else(|| path.metadata().ok().map(|meta| meta.len()))
+            .unwrap_or(0);
+        let architecture = info.map(|info| info.architecture);
+        listed.push(describe(Entry {
+            id: &filename,
+            name: &filename,
+            license: "",
+            bytes,
+            filename: &filename,
+            installed: true,
+            catalog: false,
+            seal: estimate_by_size(bytes, facts.vram_bytes),
+            kind: import_kind(architecture.as_deref()),
+            architecture,
+            path: Some(path),
+        }));
+    }
+    Ok(())
+}
+
 fn append_packages(
     dir: &Path,
     facts: &MachineFacts,
     listed: &mut Vec<ListedModel>,
+    seen: &mut HashSet<String>,
 ) -> Result<(), String> {
     for stored in package_store::stored_packages(dir)? {
+        if !seen.insert(stored.open.clone()) {
+            continue;
+        }
         let path = package_store::safe_relative(dir, &stored.open)?;
         let (architecture, kind) = package_kind(&path);
         listed.push(describe(Entry {
@@ -435,7 +534,7 @@ mod tests {
                 .is_some_and(|path| path.ends_with("local.safetensors"))
         );
         assert!(import_model(&models, &source, &facts(10_000_000)).is_err());
-        let small = list_models(&models, &facts(1)).unwrap();
+        let small = list_models(std::slice::from_ref(&models), &facts(1)).unwrap();
         let local = small
             .iter()
             .find(|model| model.id == "local.safetensors")
@@ -443,7 +542,7 @@ mod tests {
         assert_eq!(local.compatibility, "caveat");
         remove_model(&models, "local.safetensors").unwrap();
         assert!(remove_model(&models, "../local.safetensors").is_err());
-        let after = list_models(&models, &facts(10_000_000)).unwrap();
+        let after = list_models(std::slice::from_ref(&models), &facts(10_000_000)).unwrap();
         assert!(after.iter().all(|model| model.id != "local.safetensors"));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -454,5 +553,33 @@ mod tests {
         assert_eq!(import_kind(Some("stable-diffusion-xl")), "image");
         assert_eq!(import_kind(Some("qwen2")), "unknown");
         assert_eq!(import_kind(None), "unknown");
+    }
+
+    #[test]
+    fn lista_as_duas_pastas_e_importa_qwen_na_certa() {
+        let root = std::env::temp_dir().join(format!("voxel-libs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let primary = root.join("principal");
+        let qwen = root.join("disco-qwen");
+        let source_dir = root.join("origem");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::create_dir_all(&qwen).unwrap();
+        let source = sample(&source_dir);
+        let qwen_source = source_dir.join("qwen-image.safetensors");
+        std::fs::copy(&source, &qwen_source).unwrap();
+        std::fs::write(qwen.join("qwen-base.gguf"), b"x").unwrap();
+        let listed = list_models(&[primary.clone(), qwen.clone()], &facts(10_000_000)).unwrap();
+        assert!(listed.iter().any(|model| model.id == "qwen-base.gguf"));
+        let (_, dest) = super::import_into(
+            &[primary.clone(), qwen.clone()],
+            &qwen_source,
+            None,
+            None,
+            &facts(10_000_000),
+        )
+        .unwrap();
+        assert_eq!(dest, qwen);
+        assert!(qwen.join("qwen-image.safetensors").is_file());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

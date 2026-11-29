@@ -6,6 +6,7 @@ export type DownloadJob = {
   kind: "catalog" | "hub";
   file?: HubPart;
   hubPackage?: HubPackage;
+  library?: string;
 };
 
 export type DownloadSnapshot = {

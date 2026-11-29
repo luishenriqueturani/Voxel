@@ -54,6 +54,7 @@ type SettingsViewProps = {
   onHfTokenClear: () => void;
   models: ListedModel[];
   onRemove: (filename: string) => void;
+  onMove?: (filename: string, library: string) => Promise<void> | void;
   onOpenFolder: () => void;
   onImport: () => void;
   onFolderChanged?: () => void;
@@ -80,6 +81,7 @@ export function SettingsView({
   onHfTokenClear,
   models,
   onRemove,
+  onMove,
   onOpenFolder,
   onImport,
   onFolderChanged,
@@ -201,6 +203,7 @@ export function SettingsView({
             }}
             onDownloadHub={downloads.enqueueHub}
             onRemove={onRemove}
+            onMove={onMove}
             onOpenFolder={onOpenFolder}
             onImport={onImport}
             onFolderChanged={onFolderChanged}

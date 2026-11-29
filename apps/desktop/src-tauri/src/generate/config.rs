@@ -37,8 +37,8 @@ pub fn inspect(
     backend: &str,
 ) -> Result<ModelCheck, String> {
     let bins = discover();
-    let folder = crate::models::folder(paths, database);
-    let model = resolve_model(&folder, model_id, &bins)?;
+    let folders = crate::models::libraries(paths, database);
+    let model = resolve_model(&folders, model_id, &bins)?;
     let chosen = if backend.is_empty() {
         backend_choice(database)?.current
     } else {
@@ -193,8 +193,9 @@ fn configuration_note(
 }
 
 fn parts_message(error: &str) -> Option<String> {
-    if error.contains("Faltam na pasta") || error.contains("LoRA") || error.contains("lora") {
-        return error.lines().next().map(ToOwned::to_owned);
+    let first = error.lines().next()?;
+    if first.contains("Faltam na pasta") || first.contains("é um LoRA") {
+        return Some(first.to_owned());
     }
     None
 }
@@ -242,8 +243,9 @@ fn signal_token(log: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{check, refuse, search_query};
+    use super::{check, failure_notes, refuse, search_query};
     use crate::probe::SdBinaries;
+    use std::path::Path;
     use voxel_hardware::{Cpu, DiskSpace, Gpu, MachineReport, Memory, OperatingSystem, Vendor};
     use voxel_models::ImageFamily;
 
@@ -340,6 +342,26 @@ mod tests {
         assert!(error.contains("rocm"));
         assert!(error.contains("vulkan"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn o_segfault_com_lora_no_stdout_fica_ok() {
+        let notes = failure_notes(
+            "protocolo: 500 Internal Server Error: sd-cli falhou\n\
+             sinal: 11 (SIGSEGV)\n\
+             apply lora at runtime\n",
+            Path::new("/mnt/LLMs/hub/chatrlabs/omni/lora.safetensors"),
+            "qwen",
+            "rocm",
+            &bins(true, true),
+            &machine(),
+        );
+        assert_eq!(notes.get("configuração").map(String::as_str), Some("ok"));
+        assert!(
+            notes
+                .get("consulta")
+                .is_some_and(|query| query.contains("SIGSEGV"))
+        );
     }
 
     #[test]

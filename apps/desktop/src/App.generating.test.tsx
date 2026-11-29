@@ -16,6 +16,7 @@ vi.mock("./native/generation", () => ({
   ),
   imageSrc: (preview: string) => preview,
   loadGenerationDefaults: vi.fn(async () => null),
+  inspectGeneration: vi.fn(async () => null),
   saveGeneratedImage: vi.fn(async () => undefined),
   copyPreview: vi.fn(async () => undefined),
 }));

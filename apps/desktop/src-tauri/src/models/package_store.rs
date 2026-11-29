@@ -26,13 +26,13 @@ pub struct StoredPackage {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct MarkerBody {
+pub(crate) struct MarkerBody {
     name: String,
     open: String,
     bytes: u64,
     license: String,
     #[serde(default)]
-    parts: Vec<String>,
+    pub(crate) parts: Vec<String>,
 }
 
 /// Caminho de uma parte dentro de `models/hub/<repo>/`.
@@ -142,7 +142,7 @@ pub fn remove_stored_package(models: &Path, id: &str) -> Result<(), String> {
     std::fs::remove_dir_all(&path).map_err(|error| error.to_string())
 }
 
-fn repo_dir_of(models: &Path, id: &str) -> Option<PathBuf> {
+pub(crate) fn repo_dir_of(models: &Path, id: &str) -> Option<PathBuf> {
     let parts: Vec<&str> = id.split('/').filter(|part| !part.is_empty()).collect();
     if parts.len() < 3 || parts[0] != "hub" {
         return None;
@@ -151,7 +151,7 @@ fn repo_dir_of(models: &Path, id: &str) -> Option<PathBuf> {
 }
 
 /// Partes que outro marcador do mesmo repositório ainda usa.
-fn parts_kept(repo_dir: &Path, removed: &Path) -> std::collections::HashSet<String> {
+pub(crate) fn parts_kept(repo_dir: &Path, removed: &Path) -> std::collections::HashSet<String> {
     let mut markers = Vec::new();
     collect_markers(repo_dir, &mut markers);
     markers
@@ -295,12 +295,12 @@ fn is_marker_name(name: &str) -> bool {
     name == "voxel-package.json" || name.ends_with(".voxel-package.json") || valid_marker_name(name)
 }
 
-fn read_marker(path: &Path) -> Option<MarkerBody> {
+pub(crate) fn read_marker(path: &Path) -> Option<MarkerBody> {
     let text = std::fs::read_to_string(path).ok()?;
     serde_json::from_str(&text).ok()
 }
 
-fn marker_for(dir: &Path, id: &str) -> Option<PathBuf> {
+pub(crate) fn marker_for(dir: &Path, id: &str) -> Option<PathBuf> {
     markers_in(dir)
         .into_iter()
         .find(|marker| read_marker(marker).is_some_and(|body| body.open == id))
@@ -341,7 +341,7 @@ fn remove_listed_parts(repo_dir: &Path, body: &MarkerBody, marker: &Path) -> Res
     Ok(())
 }
 
-fn prune_empty(root: &Path, file: &Path) {
+pub(crate) fn prune_empty(root: &Path, file: &Path) {
     let mut dir = file.parent();
     while let Some(current) = dir {
         if current == root || !current.starts_with(root) || std::fs::remove_dir(current).is_err() {
@@ -373,13 +373,13 @@ fn flat_name(id: &str) -> bool {
     !id.contains('/') && !id.contains('\\')
 }
 
-fn sidecar(file: &Path) -> PathBuf {
+pub(crate) fn sidecar(file: &Path) -> PathBuf {
     let mut name = file.as_os_str().to_os_string();
     name.push(".voxel-package.json");
     PathBuf::from(name)
 }
 
-fn partial_path(destination: &Path) -> PathBuf {
+pub(crate) fn partial_path(destination: &Path) -> PathBuf {
     let mut name = destination.as_os_str().to_os_string();
     name.push(".partial");
     PathBuf::from(name)
@@ -387,8 +387,8 @@ fn partial_path(destination: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use super::super::library::{list_models, remove_model};
     use super::{PackageSpec, complete_package, resolve_installed, stored_packages};
-    use crate::models::{list_models, remove_model};
     use voxel_models::MachineFacts;
 
     fn spec(parts: Vec<String>) -> PackageSpec {
@@ -426,7 +426,7 @@ mod tests {
             rocm: false,
             cuda: false,
         };
-        let listed = list_models(&models, &facts).unwrap();
+        let listed = list_models(std::slice::from_ref(&models), &facts).unwrap();
         let model = listed
             .iter()
             .find(|item| item.id == "hub/acme/gato/merged-model")

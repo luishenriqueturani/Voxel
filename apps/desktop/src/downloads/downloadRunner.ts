@@ -52,7 +52,7 @@ export function enqueueCatalogDownload(id: string, label: string): void {
   push({ id, label, kind: "catalog" });
 }
 
-export function enqueueHubDownload(pkg: HubPackage): void {
+export function enqueueHubDownload(pkg: HubPackage, library = ""): void {
   for (const part of pkg.parts) {
     push({
       id: hubDownloadId(part),
@@ -60,6 +60,7 @@ export function enqueueHubDownload(pkg: HubPackage): void {
       kind: "hub",
       file: part,
       hubPackage: pkg,
+      library,
     });
   }
 }
@@ -91,7 +92,7 @@ async function pump(): Promise<void> {
   running = true;
   try {
     if (job.kind === "hub" && job.file && job.hubPackage) {
-      await downloadHubModel(job.file, job.hubPackage);
+      await downloadHubModel(job.file, job.hubPackage, job.library ?? "");
     } else {
       await downloadModel(job.id, true);
     }

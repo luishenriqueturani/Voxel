@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { modelsDirectory, pickModelsDirectory, setModelsDirectory } from "../../native/models";
+import {
+  addModelsLibrary,
+  forgetModelsLibrary,
+  listModelsLibraries,
+  type ModelsLibraries,
+  pickModelsDirectory,
+  setModelsDirectory,
+} from "../../native/models";
 import { Button } from "../ui/button";
 
 type ModelsFolderProps = {
@@ -10,16 +17,17 @@ type ModelsFolderProps = {
 
 export function ModelsFolder({ onChanged, onError }: ModelsFolderProps) {
   const { t } = useTranslation();
-  const [path, setPath] = useState("");
+  const [libraries, setLibraries] = useState<ModelsLibraries>({ primary: "", extra: [] });
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const path = libraries.primary;
 
   useEffect(() => {
     let cancelled = false;
-    void modelsDirectory()
+    void listModelsLibraries()
       .then((loaded) => {
-        if (!cancelled && loaded !== null) {
-          setPath(loaded);
+        if (!cancelled) {
+          setLibraries(loaded);
         }
       })
       .catch((error: unknown) => {
@@ -36,8 +44,9 @@ export function ModelsFolder({ onChanged, onError }: ModelsFolderProps) {
     setBusy(true);
     try {
       const next = await setModelsDirectory(destination, moveFiles);
+      const listed = await listModelsLibraries();
       if (next !== null) {
-        setPath(next);
+        setLibraries({ ...listed, primary: next });
         onChanged?.();
       }
     } catch (error) {
@@ -45,6 +54,34 @@ export function ModelsFolder({ onChanged, onError }: ModelsFolderProps) {
     } finally {
       setBusy(false);
       setPending(null);
+    }
+  }
+
+  async function addExtra() {
+    const chosen = await pickModelsDirectory(t("models.addLibrary"));
+    if (chosen === null || chosen === path || libraries.extra.includes(chosen)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      setLibraries(await addModelsLibrary(chosen));
+      onChanged?.();
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function forget(extra: string) {
+    setBusy(true);
+    try {
+      setLibraries(await forgetModelsLibrary(extra));
+      onChanged?.();
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -86,6 +123,33 @@ export function ModelsFolder({ onChanged, onError }: ModelsFolderProps) {
           </div>
         </div>
       )}
+      <p className="pt-2 text-sm font-medium">{t("models.folderExtra")}</p>
+      <p className="text-sm text-zinc-500">{t("models.folderExtraHint")}</p>
+      {libraries.extra.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {libraries.extra.map((extra) => (
+            <li key={extra} className="flex items-start justify-between gap-2">
+              <span className="min-w-0 break-all text-sm text-zinc-500">{extra}</span>
+              <Button
+                variant="ghost"
+                className="shrink-0"
+                disabled={busy}
+                onClick={() => void forget(extra)}
+              >
+                {t("models.forgetLibrary")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Button
+        variant="ghost"
+        className="self-start"
+        disabled={busy}
+        onClick={() => void addExtra()}
+      >
+        {t("models.addLibrary")}
+      </Button>
     </div>
   );
 }

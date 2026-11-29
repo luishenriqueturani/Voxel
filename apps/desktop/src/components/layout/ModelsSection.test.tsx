@@ -1,8 +1,20 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadProgress, HubPackage, ListedModel } from "../../native/models";
+import { listModelsLibraries } from "../../native/models";
 import { ModelsSection } from "./ModelsSection";
+
+vi.mock("../../native/models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../native/models")>();
+  return {
+    ...actual,
+    listModelsLibraries: vi.fn(async () => ({
+      primary: "/tmp/voxel/models",
+      extra: [] as string[],
+    })),
+  };
+});
 
 const compatible: ListedModel = {
   id: "sd15",
@@ -103,6 +115,13 @@ function renderSection(
 }
 
 describe("gerenciador de modelos", () => {
+  beforeEach(() => {
+    vi.mocked(listModelsLibraries).mockResolvedValue({
+      primary: "/tmp/voxel/models",
+      extra: [],
+    });
+  });
+
   it("mantém um modelo baixado incompatível visível para remover", () => {
     const hugeDownload: ListedModel = {
       ...incompatible,
@@ -239,6 +258,45 @@ describe("gerenciador de modelos", () => {
     expect(onImport).toHaveBeenCalled();
   });
 
+  it("move um modelo baixado para outra biblioteca", async () => {
+    vi.mocked(listModelsLibraries).mockResolvedValue({
+      primary: "/tmp/voxel/models",
+      extra: ["/mnt/qwen"],
+    });
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    const onMove = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      <ModelsSection
+        hfTokenConfigured={false}
+        onHfTokenSave={vi.fn()}
+        onHfTokenClear={vi.fn()}
+        models={[imported]}
+        onDownload={vi.fn()}
+        onRemove={vi.fn()}
+        onMove={onMove}
+        onOpenFolder={vi.fn()}
+        onImport={vi.fn()}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Mover local.safetensors" }));
+    expect(screen.getByRole("dialog", { name: "Mover local.safetensors" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mover para esta pasta" }));
+    expect(onMove).toHaveBeenCalledWith("local.safetensors", "/mnt/qwen");
+    expect(await screen.findByText("Movendo…")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByText("0 B de 32 B")).toBeInTheDocument();
+    finish();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
   it("mostra o quanto já foi baixado e deixa enfileirar outro", async () => {
     const user = userEvent.setup();
     renderSection(vi.fn(), vi.fn(), { modelId: "sd15", received: 40, total: 100 });
@@ -297,7 +355,7 @@ describe("gerenciador de modelos", () => {
     expect(screen.getByText(/não foi medido neste computador/)).toBeInTheDocument();
     expect(onDownloadHub).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Confirmar download" }));
-    expect(onDownloadHub).toHaveBeenCalledWith(files[0]);
+    expect(onDownloadHub).toHaveBeenCalledWith(files[0], "");
   });
 
   it("mostra as partes de um pacote e baixa todas de uma vez", async () => {
@@ -357,7 +415,7 @@ describe("gerenciador de modelos", () => {
     await user.click(screen.getByRole("button", { name: "Baixar gato · merged-model" }));
     await user.click(screen.getByRole("button", { name: "Confirmar download" }));
     expect(onDownloadHub).toHaveBeenCalledTimes(1);
-    expect(onDownloadHub).toHaveBeenCalledWith(pkg);
+    expect(onDownloadHub).toHaveBeenCalledWith(pkg, "");
   });
 
   it("mantém o progresso do arquivo visível enquanto a lista rola", async () => {

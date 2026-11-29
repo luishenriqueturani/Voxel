@@ -37,9 +37,10 @@ fn o_perfil_define_os_passos_e_o_modelo_resolvido_existe() {
         cpu: None,
         model: None,
     };
-    let resolved = super::resolve_model(&models, "local.safetensors", &bins).unwrap();
+    let resolved =
+        super::resolve_model(std::slice::from_ref(&models), "local.safetensors", &bins).unwrap();
     assert_eq!(resolved, file);
-    assert!(super::resolve_model(&models, "ausente", &bins).is_err());
+    assert!(super::resolve_model(&[models], "ausente", &bins).is_err());
     let _ = std::fs::remove_dir_all(&root);
 }
 

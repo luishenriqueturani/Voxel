@@ -39,7 +39,7 @@ pub fn schedule(app: &AppHandle, database: &Database, paths: &AppPaths, prompt: 
     let app = app.clone();
     let database = database.clone();
     let prompt = prompt.to_owned();
-    let models = crate::models::folder(paths, &database);
+    let models = crate::models::libraries(paths, &database);
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(title) = caption_of(&prompt, &models)
             && database.set_prompt_title(&prompt, &title).is_ok()
@@ -49,7 +49,7 @@ pub fn schedule(app: &AppHandle, database: &Database, paths: &AppPaths, prompt: 
     });
 }
 
-fn caption_of(prompt: &str, models: &Path) -> Option<String> {
+fn caption_of(prompt: &str, models: &[PathBuf]) -> Option<String> {
     if let Ok(command) = std::env::var("VOXEL_CAPTION_CMD") {
         return run_command(&command, &[], prompt, prompt);
     }
@@ -58,7 +58,7 @@ fn caption_of(prompt: &str, models: &Path) -> Option<String> {
         .or_else(|| heuristic_title(prompt))
 }
 
-fn caption_gguf(prompt: &str, models: &Path) -> Option<String> {
+fn caption_gguf(prompt: &str, models: &[PathBuf]) -> Option<String> {
     let binary = llama_binary()?;
     let model = small_text_gguf(models)?;
     run_command(
@@ -131,9 +131,11 @@ fn llama_binary() -> Option<String> {
     None
 }
 
-fn small_text_gguf(dir: &Path) -> Option<PathBuf> {
+fn small_text_gguf(dirs: &[PathBuf]) -> Option<PathBuf> {
     let mut found: Vec<(u64, PathBuf)> = Vec::new();
-    collect_gguf(dir, 0, &mut found);
+    for dir in dirs {
+        collect_gguf(dir, 0, &mut found);
+    }
     found.sort_by_key(|(bytes, _)| *bytes);
     found
         .into_iter()

@@ -331,21 +331,14 @@ fn installed(
     id: &str,
     filename: &str,
 ) -> Result<PathBuf, String> {
-    let folder = crate::models::folder_from(app, paths);
+    let dirs = crate::models::libraries_from(app, paths);
     if let Ok(catalog) = Catalog::bundled()
         && let Some(model) = catalog.models.iter().find(|model| model.id == id)
+        && let Some(path) = crate::models::existing_file(&dirs, &model.filename)
     {
-        let path = folder.join(&model.filename);
-        if path.is_file() {
-            return Ok(path);
-        }
+        return Ok(path);
     }
-    let fallback = folder.join(filename);
-    if fallback.is_file() {
-        Ok(fallback)
-    } else {
-        Err(format!("modelo {id} ausente"))
-    }
+    crate::models::existing_file(&dirs, filename).ok_or_else(|| format!("modelo {id} ausente"))
 }
 
 fn worker_src() -> Result<PathBuf, String> {

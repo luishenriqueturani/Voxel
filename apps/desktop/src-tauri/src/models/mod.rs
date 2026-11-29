@@ -2,6 +2,8 @@ pub(crate) mod dir;
 pub(crate) mod hub_cmd;
 mod library;
 pub(crate) mod package_store;
+mod place;
+mod relocate;
 
 use std::time::{Duration, Instant};
 
@@ -11,10 +13,12 @@ use voxel_models::{
     Catalog, Compatibility, MachineFacts, compatibility, fetch, prepare_download, prepare_sidecar,
 };
 
-pub use dir::{folder, folder_from, set_folder};
+pub use dir::{existing_file, folder, libraries, libraries_from, set_folder};
 pub use library::{
-    ListedModel, current_facts, ensure_models_dir, import_model, list_models, remove_model,
+    ListedModel, current_facts, ensure_models_dir, import_into, list_models, remove_from_any,
+    resolve_weight,
 };
+pub use relocate::reclaim_sidecars;
 
 use crate::db::Database;
 use crate::paths::AppPaths;
@@ -26,6 +30,13 @@ struct DownloadProgress {
     received: u64,
     total: u64,
     phase: &'static str,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MoveProgress {
+    received: u64,
+    total: u64,
 }
 
 /// Diz se o token está gravado, sem revelar o valor.
@@ -134,6 +145,36 @@ pub fn download(
             .map_err(|error| error.to_string())?;
     }
     Ok(destination.display().to_string())
+}
+
+/// Move um modelo já baixado e publica o progresso enquanto os arquivos passam.
+///
+/// # Errors
+///
+/// Falha se o destino não for uma biblioteca ou se a cópia falhar.
+pub fn move_with_progress(
+    app: &AppHandle,
+    database: &Database,
+    paths: &AppPaths,
+    filename: &str,
+    library: &str,
+) -> Result<(), String> {
+    let mut emitted: Option<Instant> = None;
+    relocate::move_to_library(
+        &libraries(paths, database),
+        filename,
+        std::path::Path::new(library),
+        |received, total| {
+            let finished = total > 0 && received >= total;
+            let recent =
+                emitted.is_some_and(|instant| instant.elapsed() < Duration::from_millis(200));
+            if !finished && recent {
+                return;
+            }
+            emitted = Some(Instant::now());
+            let _ = app.emit("model://move-progress", MoveProgress { received, total });
+        },
+    )
 }
 
 fn file_name(model_id: &str) -> Result<String, String> {

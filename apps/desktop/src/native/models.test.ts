@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { progressFrom } from "./models";
+import { moveProgressFrom, progressFrom } from "./models";
 
 describe("progressFrom", () => {
   it("aceita o evento de download", () => {
@@ -22,5 +22,19 @@ describe("progressFrom", () => {
   it("ignora um evento incompleto", () => {
     expect(progressFrom({ modelId: "sd15" })).toBeNull();
     expect(progressFrom(null)).toBeNull();
+  });
+});
+
+describe("moveProgressFrom", () => {
+  it("aceita o evento da troca de pasta", () => {
+    expect(moveProgressFrom({ received: 10, total: 40 })).toEqual({
+      received: 10,
+      total: 40,
+    });
+  });
+
+  it("ignora um evento incompleto", () => {
+    expect(moveProgressFrom({ received: 10 })).toBeNull();
+    expect(moveProgressFrom(null)).toBeNull();
   });
 });

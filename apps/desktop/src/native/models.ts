@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 export const MODEL_PROGRESS_EVENT = "model://progress";
+export const MODEL_MOVE_EVENT = "model://move-progress";
 
 export type DownloadProgress = {
   modelId: string;
@@ -90,6 +91,36 @@ export function listenToDownloadProgress(
   });
 }
 
+export type MoveProgress = {
+  received: number;
+  total: number;
+};
+
+export function moveProgressFrom(value: unknown): MoveProgress | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const progress = value as MoveProgress;
+  if (typeof progress.received !== "number" || typeof progress.total !== "number") {
+    return null;
+  }
+  return { received: progress.received, total: progress.total };
+}
+
+export function listenToMoveProgress(
+  onProgress: (progress: MoveProgress) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return Promise.resolve(() => undefined);
+  }
+  return listen(MODEL_MOVE_EVENT, (event) => {
+    const progress = moveProgressFrom(event.payload);
+    if (progress) {
+      onProgress(progress);
+    }
+  });
+}
+
 export type HubPart = {
   repo: string;
   filename: string;
@@ -160,7 +191,11 @@ export async function searchHubModels(
   return Array.isArray(value) ? value.filter(isHubPackage) : [];
 }
 
-export async function downloadHubModel(part: HubPart, pkg: HubPackage): Promise<void> {
+export async function downloadHubModel(
+  part: HubPart,
+  pkg: HubPackage,
+  library = "",
+): Promise<void> {
   if (!isTauri()) {
     return;
   }
@@ -173,6 +208,7 @@ export async function downloadHubModel(part: HubPart, pkg: HubPackage): Promise<
       directory: pkg.directory,
       marker: pkg.marker,
       parts: pkg.parts.map((item) => item.filename),
+      library,
     },
   });
 }
@@ -191,11 +227,69 @@ export async function removeModel(filename: string): Promise<void> {
   await invoke("remove_model", { filename });
 }
 
+export async function moveModel(filename: string, library: string): Promise<void> {
+  if (!isTauri()) {
+    return;
+  }
+  await invoke("move_model", { filename, library });
+}
+
+export type ModelsLibraries = {
+  primary: string;
+  extra: string[];
+};
+
+function isLibraries(value: unknown): value is ModelsLibraries {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const listed = value as ModelsLibraries;
+  return typeof listed.primary === "string" && Array.isArray(listed.extra);
+}
+
 export async function modelsDirectory(): Promise<string | null> {
   if (!isTauri()) {
     return null;
   }
   const value = await invoke("models_directory");
+  return typeof value === "string" ? value : null;
+}
+
+export async function listModelsLibraries(): Promise<ModelsLibraries> {
+  if (!isTauri()) {
+    return { primary: "", extra: [] };
+  }
+  const value = await invoke("list_models_libraries");
+  return isLibraries(value) ? value : { primary: "", extra: [] };
+}
+
+export async function addModelsLibrary(path: string): Promise<ModelsLibraries> {
+  if (!isTauri()) {
+    return { primary: path, extra: [] };
+  }
+  const value = await invoke("add_models_library", { path });
+  return isLibraries(value) ? value : { primary: "", extra: [] };
+}
+
+export async function forgetModelsLibrary(path: string): Promise<ModelsLibraries> {
+  if (!isTauri()) {
+    return { primary: "", extra: [] };
+  }
+  const value = await invoke("forget_models_library", { path });
+  return isLibraries(value) ? value : { primary: "", extra: [] };
+}
+
+export async function recommendModelsLibrary(
+  hint: string,
+  library?: string,
+): Promise<string | null> {
+  if (!isTauri()) {
+    return null;
+  }
+  const value = await invoke("recommend_models_library", {
+    hint,
+    library: library ?? null,
+  });
   return typeof value === "string" ? value : null;
 }
 

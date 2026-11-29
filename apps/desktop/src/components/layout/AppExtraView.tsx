@@ -7,6 +7,7 @@ import {
   type ListedModel,
   loadModels,
   modelsDirectory,
+  moveModel,
   removeModel,
 } from "../../native/models";
 import type { PythonProgress } from "../../native/pythonEnv";
@@ -90,6 +91,10 @@ export function AppExtraView({
       models={library}
       onRemove={(filename) => {
         void removeModel(filename).then(() => loadModels().then(setLibrary));
+      }}
+      onMove={async (filename, library) => {
+        await moveModel(filename, library);
+        setLibrary(await loadModels());
       }}
       onOpenFolder={() => {
         void modelsDirectory().then((path) => {

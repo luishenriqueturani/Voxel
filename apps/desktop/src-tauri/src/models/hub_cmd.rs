@@ -39,6 +39,8 @@ pub struct HubChoice {
     pub marker: String,
     #[serde(default)]
     pub parts: Vec<String>,
+    #[serde(default)]
+    pub library: String,
 }
 
 /// Procura pesos no Hub. A busca vazia lista os mais baixados do tipo escolhido.
@@ -96,7 +98,20 @@ fn download(
     let token = database.hf_token().map_err(|error| error.to_string())?;
     let file = find_file(API, &choice.repo, &choice.filename, token.as_deref()).map_err(explain)?;
     let job = hub_job(&file, token.as_deref()).map_err(explain)?;
-    let dir = crate::models::folder(paths, database);
+    let dirs = crate::models::libraries(paths, database);
+    let last = database
+        .models_library_last()
+        .map_err(|error| error.to_string())?;
+    let hint = format!("{} {} {}", choice.repo, choice.package_name, choice.opener);
+    let dir = super::place::pick_library(
+        &dirs,
+        Some(choice.library.as_str()).filter(|value| !value.is_empty()),
+        &hint,
+        last.as_deref(),
+    );
+    database
+        .set_models_library_last(Some(&dir.display().to_string()))
+        .map_err(|error| error.to_string())?;
     let destination = package_store::hub_part_path(&dir, &file.repo, &file.filename)?;
     if !destination.is_file() {
         let id = format!("{}/{}", file.repo, file.filename);

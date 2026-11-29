@@ -13,17 +13,21 @@ import {
   downloadHubModel,
   type HubPackage,
   type HubPart,
+  listModelsLibraries,
+  type ModelsLibraries,
+  recommendModelsLibrary,
   searchHubModels,
 } from "../../native/models";
 import { Button } from "../ui/button";
 import { ChoiceBlock, ChoiceGroup } from "../ui/choice";
+import { Select, type SelectOption } from "../ui/select";
 
 type HubSearchProps = {
   hfTokenConfigured: boolean;
   progress?: DownloadProgress | null;
   queuedIds?: readonly string[];
   onSearch?: (query: string, kind: HubKind) => Promise<HubPackage[]>;
-  onDownload?: (pkg: HubPackage) => Promise<void> | void;
+  onDownload?: (pkg: HubPackage, library?: string) => Promise<void> | void;
 };
 
 const KINDS: readonly HubKind[] = ["all", "2d", "3d"];
@@ -33,10 +37,14 @@ const KIND_LABEL: Record<HubKind, "kindAll" | "kind2d" | "kind3d"> = {
   "3d": "kind3d",
 };
 
-async function downloadPackage(pkg: HubPackage): Promise<void> {
+async function downloadPackage(pkg: HubPackage, library = ""): Promise<void> {
   for (const part of pkg.parts) {
-    await downloadHubModel(part, pkg);
+    await downloadHubModel(part, pkg, library);
   }
+}
+
+function packageHint(pkg: HubPackage): string {
+  return `${pkg.repo} ${pkg.name} ${pkg.opener} ${pkg.extras ?? ""}`;
 }
 
 export function HubSearch({
@@ -59,6 +67,9 @@ export function HubSearch({
   const [searched, setSearched] = useState(false);
   const [failure, setFailure] = useState("");
   const [pending, setPending] = useState<HubPackage | null>(null);
+  const [libraries, setLibraries] = useState<ModelsLibraries>({ primary: "", extra: [] });
+  const [library, setLibrary] = useState("");
+  const [recommended, setRecommended] = useState("");
   const queryRef = useRef(query);
   queryRef.current = query;
 
@@ -109,6 +120,41 @@ export function HubSearch({
     };
   }, [kind]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void listModelsLibraries()
+      .then((loaded) => {
+        if (!cancelled) {
+          setLibraries(loaded);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pending === null) {
+      setLibrary("");
+      setRecommended("");
+      return;
+    }
+    let cancelled = false;
+    void recommendModelsLibrary(packageHint(pending))
+      .then((path) => {
+        if (cancelled || path === null) {
+          return;
+        }
+        setRecommended(path);
+        setLibrary((current) => (current === "" ? path : current));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [pending]);
+
   function chooseKind(next: HubKind) {
     saveHubKind(next);
     setKind(next);
@@ -118,7 +164,7 @@ export function HubSearch({
     setPending(null);
     setFailure("");
     try {
-      await onDownload(pkg);
+      await onDownload(pkg, library);
     } catch (error: unknown) {
       setFailure(error instanceof Error ? error.message : String(error));
     }
@@ -246,6 +292,20 @@ export function HubSearch({
             </h3>
             <p>{pending.license || t("models.licenseUnknown")}</p>
             <p>{t("models.unmeasuredWarning")}</p>
+            {libraries.primary !== "" ? (
+              <span className="flex flex-col gap-1 text-sm">
+                {t("models.library")}
+                <Select
+                  aria-label={t("models.library")}
+                  value={library || libraries.primary}
+                  options={libraryOptions(libraries, recommended, t)}
+                  onChange={setLibrary}
+                />
+                {recommended === "" ? null : (
+                  <span className="text-zinc-500">{t("models.libraryHint")}</span>
+                )}
+              </span>
+            ) : null}
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => setPending(null)}>
                 {t("models.cancel")}
@@ -421,6 +481,27 @@ function DownloadBar({ progress }: { progress: DownloadProgress }) {
       </p>
     </div>
   );
+}
+
+function libraryOptions(
+  libraries: ModelsLibraries,
+  recommended: string,
+  t: TFunction,
+): SelectOption[] {
+  const paths = [libraries.primary, ...libraries.extra].filter((path) => path !== "");
+  return paths.map((path) => {
+    const tags: string[] = [];
+    if (path === libraries.primary) {
+      tags.push(t("models.libraryPrimary"));
+    }
+    if (path === recommended) {
+      tags.push(t("models.libraryRecommended"));
+    }
+    return {
+      value: path,
+      label: tags.length === 0 ? path : `${path} · ${tags.join(" · ")}`,
+    };
+  });
 }
 
 function formatBytes(bytes: number): string {

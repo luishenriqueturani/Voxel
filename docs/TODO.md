@@ -281,6 +281,16 @@ Uma semana de uso. O Voltar das configurações está no cabeçalho do conteúdo
 - [x] Todo modelo instalado aparece no seletor, com arquitetura desconhecida ou não
 - [x] Sem preset para o arquivo, um modal pergunta a família e os parâmetros antes de gerar. Os modelos já medidos continuam saindo configurados, e o mesmo modal altera esse preset
 
+### Retorno entre o clique em Gerar e o primeiro passo
+
+No Qwen, no Moss e na Omni o clique em Gerar deixa a interface parada dezenas de segundos: sobe o worker, lê dezenas de GB, aplica LoRA, recode o tokenizer e só então o prompt. O “Preparando o prompt” só entra quando o motor já avisou o passo; até lá não há o que acompanhar. Nos modelos pesados isso piora.
+
+Fazer logo em seguida. Mostrar o que está acontecendo em cada fase (abrir o modelo, carregar tensores, preparar o prompt, amostrar), com texto e progresso, não só o passo N de M.
+
+- [ ] Indicativo no visualizador (e na barra de status) desde o clique em Gerar até o primeiro passo da imagem
+- [ ] Fases nomeadas: abrir o motor, carregar o modelo, preparar o prompt, amostrar. Qwen/Moss/Omni passam muito tempo nas duas do meio
+- [ ] O mesmo retorno na edição (variar / pintar), não só no txt2img
+
 ---
 
 ## Fase 4 — 1.0, parte 2: fluxos

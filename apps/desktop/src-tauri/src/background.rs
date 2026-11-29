@@ -102,18 +102,13 @@ pub(crate) fn send_preview(app: &AppHandle, path: &Path) -> Result<(String, bool
 }
 
 fn u2net_path(app: &AppHandle, paths: &AppPaths) -> Result<PathBuf, String> {
-    let folder = crate::models::folder_from(app, paths);
+    let dirs = crate::models::libraries_from(app, paths);
     if let Ok(catalog) = Catalog::bundled()
         && let Some(model) = catalog.models.iter().find(|model| model.id == "u2net")
+        && let Some(installed) = crate::models::existing_file(&dirs, &model.filename)
     {
-        let installed = folder.join(&model.filename);
-        if installed.is_file() {
-            return Ok(installed);
-        }
+        return Ok(installed);
     }
-    let fallback = folder.join("u2net.onnx");
-    if fallback.is_file() {
-        return Ok(fallback);
-    }
-    Err("modelo u2net ausente".to_owned())
+    crate::models::existing_file(&dirs, "u2net.onnx")
+        .ok_or_else(|| "modelo u2net ausente".to_owned())
 }

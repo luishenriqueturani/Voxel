@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use voxel_hardware::{GenerationDefaults, Profile, defaults_for};
-use voxel_models::{Catalog, clamp_cfg, family_of};
+use voxel_models::{clamp_cfg, family_of};
 use voxel_protocol::{ImageBackend, LoadModelRequest, ModelKind, WorkerEvent, WorkerProcess};
 
 use crate::image_job::{self, ImageCall};
@@ -185,7 +185,7 @@ pub fn generate(
     };
     let bins = discover();
     let model = resolve_model(
-        &crate::models::folder(paths, database),
+        &crate::models::libraries(paths, database),
         &request.model_id,
         &bins,
     )?;
@@ -502,21 +502,21 @@ fn record_of(metadata: &ImageMetadata, output: &Path) -> GenerationRecord {
     }
 }
 
-fn resolve_model(folder: &Path, model_id: &str, bins: &SdBinaries) -> Result<PathBuf, String> {
-    if let Ok(catalog) = Catalog::bundled()
-        && let Some(model) = catalog.models.iter().find(|model| model.id == model_id)
-    {
-        let installed = folder.join(&model.filename);
-        if installed.is_file() {
-            return Ok(installed);
-        }
+fn resolve_model(
+    folders: &[PathBuf],
+    model_id: &str,
+    bins: &SdBinaries,
+) -> Result<PathBuf, String> {
+    if let Ok(path) = crate::models::resolve_weight(folders, model_id) {
+        crate::models::reclaim_sidecars(folders, model_id);
+        return Ok(path);
     }
     if model_id == "sd15"
         && let Some(path) = &bins.model
     {
         return Ok(path.clone());
     }
-    crate::models::package_store::resolve_installed(folder, model_id)
+    Err("modelo ausente".to_owned())
 }
 
 fn output_root() -> PathBuf {

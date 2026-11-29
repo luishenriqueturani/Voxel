@@ -111,6 +111,50 @@ pub fn family_from_arch(architecture: &str) -> Option<ImageFamily> {
     None
 }
 
+/// Família a partir do repositório, do nome do pacote ou da pasta.
+///
+/// Qwen e Flux entram pelo nome (não só pelo cabeçalho), para o destino do
+/// download coincidir com os pesos da mesma família.
+#[must_use]
+pub fn family_from_hint(text: &str) -> Option<ImageFamily> {
+    let name = text.to_ascii_lowercase();
+    if name.contains("qwen") {
+        return Some(ImageFamily::Qwen);
+    }
+    if name.contains("flux") {
+        return Some(ImageFamily::Flux);
+    }
+    family_from_arch(&name).or_else(|| hint_family(&name))
+}
+
+fn hint_family(name: &str) -> Option<ImageFamily> {
+    const SDXL: &[&str] = &[
+        "illustrious",
+        "pony",
+        "animagine",
+        "noobai",
+        "noob-ai",
+        "realvis",
+        "juggernaut",
+    ];
+    const SD15: &[&str] = &[
+        "sd15",
+        "sd-1.5",
+        "sd 1.5",
+        "v1-5",
+        "anything",
+        "counterfeit",
+        "meina",
+    ];
+    if SDXL.iter().any(|item| name.contains(item)) {
+        return Some(ImageFamily::Sdxl);
+    }
+    if SD15.iter().any(|item| name.contains(item)) {
+        return Some(ImageFamily::Sd15);
+    }
+    None
+}
+
 /// Peças que um transformer solto não achou ao lado. Vazio quando nada falta.
 #[must_use]
 pub fn missing_parts(path: &Path) -> Vec<&'static str> {
@@ -210,7 +254,9 @@ fn has_dir(root: &Path, folder: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImageFamily, clamp_cfg, family_from_arch, family_of, missing_parts};
+    use super::{
+        ImageFamily, clamp_cfg, family_from_arch, family_from_hint, family_of, missing_parts,
+    };
     use crate::import::inspect_file;
 
     fn write_gguf(path: &std::path::Path, architecture: &str) {
@@ -248,6 +294,31 @@ mod tests {
             Some(ImageFamily::Sd15)
         );
         assert_eq!(family_from_arch("unknown"), None);
+    }
+
+    #[test]
+    fn o_nome_do_repo_aponta_a_familia() {
+        assert_eq!(
+            family_from_hint("Qwen/Qwen-Image-2512"),
+            Some(ImageFamily::Qwen)
+        );
+        assert_eq!(
+            family_from_hint("black-forest-labs/FLUX.1-dev"),
+            Some(ImageFamily::Flux)
+        );
+        assert_eq!(
+            family_from_hint("OnomaAIResearch/Illustrious-xl-v2.0"),
+            Some(ImageFamily::Sdxl)
+        );
+        assert_eq!(
+            family_from_hint("Linaqruf/animagine-xl-4.0"),
+            Some(ImageFamily::Sdxl)
+        );
+        assert_eq!(
+            family_from_hint("runwayml/stable-diffusion-v1-5"),
+            Some(ImageFamily::Sd15)
+        );
+        assert_eq!(family_from_hint("acme/desconhecido"), None);
     }
 
     #[test]

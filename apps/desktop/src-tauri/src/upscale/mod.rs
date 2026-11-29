@@ -72,11 +72,17 @@ fn execute(
     let style = UpscaleStyle::from_label(&request.style).ok_or("tipo de upscale inválido")?;
     let scale = UpscaleScale::from_u32(request.scale).ok_or("escala inválida")?;
     let planned = plan(style, scale);
-    let models_dir = crate::models::folder(paths, database);
-    run::model_files(&models_dir, planned.model_id)?;
-    if let Some(extra) = planned.extra {
-        run::model_files(&models_dir, extra.model_id)?;
-    }
+    let dirs = crate::models::libraries(paths, database);
+    let models_dir = dirs
+        .iter()
+        .find(|dir| {
+            run::model_files(dir, planned.model_id).is_ok()
+                && planned
+                    .extra
+                    .is_none_or(|extra| run::model_files(dir, extra.model_id).is_ok())
+        })
+        .cloned()
+        .ok_or_else(|| format!("baixe o modelo {} em Modelos", planned.model_id))?;
     let binary = binary::discover().ok_or(
         "o binário realesrgan-ncnn-vulkan não está neste computador. Rode make build-realesrgan.",
     )?;
