@@ -28,6 +28,7 @@ type ImageViewerProps = {
   onSave: () => void;
   onCopy: () => void;
   onRegenerate: () => void;
+  onEdit?: () => void;
   onRemoveBackground?: () => void;
   onSendTo3d?: () => void;
   meshFiles?: MeshPaths | null;
@@ -75,6 +76,7 @@ export function ImageViewer({
   onSave,
   onCopy,
   onRegenerate,
+  onEdit,
   onRemoveBackground,
   onSendTo3d,
   meshFiles = null,
@@ -284,6 +286,11 @@ export function ImageViewer({
           {!viewOnly && onUndo ? (
             <Button variant="ghost" className="w-full" disabled={!canUndo} onClick={onUndo}>
               {t("viewer.undo")}
+            </Button>
+          ) : null}
+          {!viewOnly && onEdit && src && !generating && !viewingMesh ? (
+            <Button variant="ghost" className="w-full" onClick={onEdit}>
+              {t("viewer.edit")}
             </Button>
           ) : null}
           {viewOnly ? null : (

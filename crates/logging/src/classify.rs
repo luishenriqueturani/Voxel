@@ -124,6 +124,8 @@ const RULES: &[Rule] = &[
             "outofmemory",
             "hiperroroutofmemory",
             "cuda out of memory",
+            "cannot make enough memory available",
+            "failed during weight preparation",
         ],
         signals: &[],
     },
@@ -234,6 +236,22 @@ mod tests {
         assert_eq!(
             classify("torch.cuda.OutOfMemoryError", None).kind,
             ErrorKind::OutOfMemory
+        );
+        assert_eq!(
+            classify(
+                "model manager cannot make enough memory available on Vulkan0",
+                None,
+            )
+            .kind,
+            ErrorKind::OutOfMemory
+        );
+        assert_eq!(
+            classify(
+                "[E] qwen_image_2_1 segment 3/34 failed during weight preparation",
+                None,
+            )
+            .action,
+            SuggestedAction::RetryLighter
         );
     }
 

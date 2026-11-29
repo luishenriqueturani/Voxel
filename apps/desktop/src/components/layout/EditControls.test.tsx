@@ -48,7 +48,8 @@ describe("EditControls", () => {
     expect(screen.getByRole("textbox", { name: "O que mudar" })).toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Intensidade" })).toHaveValue("0.4");
     expect(screen.getByText("40%")).toBeInTheDocument();
-    expect(screen.getByText(/Abra ou gere uma imagem/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Escolher imagem" })).toHaveLength(2);
+    expect(screen.getByText(/Escolha ou gere uma imagem/)).toBeInTheDocument();
     expect(editReady("vary", false, false)).toBe(false);
     expect(editReady("vary", true, false)).toBe(true);
     expect(editReady("inpaint", true, false)).toBe(false);
@@ -63,6 +64,8 @@ describe("EditControls", () => {
     const user = userEvent.setup();
     const onPickReference = vi.fn();
     const onClearReference = vi.fn();
+    const onPickSource = vi.fn();
+    const onOpenNewImage = vi.fn();
     const props = {
       onModeChange: vi.fn(),
       strength: 0.75,
@@ -71,12 +74,16 @@ describe("EditControls", () => {
       hasMask: false,
       onPickReference,
       onClearReference,
+      onPickSource,
+      onOpenNewImage,
     };
     const { rerender } = render(<EditControls {...props} mode="new" referencePath={null} />);
 
     expect(screen.getByRole("radio", { name: "Nova imagem" })).toHaveAccessibleDescription(
-      /sem a imagem aberta/,
+      /abre uma imagem nova/,
     );
+    await user.click(screen.getByRole("button", { name: "Abrir imagem" }));
+    expect(onOpenNewImage).toHaveBeenCalledOnce();
     expect(screen.getByRole("radio", { name: "Edição" })).toHaveAccessibleDescription(
       /imagem já gerada/,
     );
@@ -94,7 +101,16 @@ describe("EditControls", () => {
     );
     expect(screen.getByRole("radio", { name: "Ampliar" })).toHaveAccessibleDescription(/resolução/);
     expect(document.getElementById("edit-mode-vary-tip")).toHaveTextContent(/imagem atual/);
-    await user.click(screen.getByRole("button", { name: "Escolher imagem" }));
+    const escolher = screen.getAllByRole("button", { name: "Escolher imagem" });
+    expect(escolher).toHaveLength(2);
+    const origem = escolher[0];
+    const referencia = escolher[1];
+    if (origem === undefined || referencia === undefined) {
+      throw new Error("botões");
+    }
+    await user.click(origem);
+    expect(onPickSource).toHaveBeenCalledOnce();
+    await user.click(referencia);
     expect(onPickReference).toHaveBeenCalledOnce();
 
     rerender(<EditControls {...props} mode="new" referencePath="/tmp/gato.png" />);

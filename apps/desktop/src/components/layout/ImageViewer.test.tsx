@@ -354,4 +354,40 @@ describe("ImageViewer", () => {
     expect(screen.getByRole("status")).toHaveTextContent("25%");
     expect(screen.getByText("Imagem 2 de 4")).toBeInTheDocument();
   });
+
+  it("oferece editar a imagem gerada", async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    const { rerender } = render(
+      <ImageViewer
+        src="data:image/png;base64,aaaa"
+        step={0}
+        total={0}
+        canSave
+        canRegenerate={false}
+        onSave={vi.fn()}
+        onCopy={vi.fn()}
+        onRegenerate={vi.fn()}
+        onEdit={onEdit}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    expect(onEdit).toHaveBeenCalledOnce();
+
+    rerender(
+      <ImageViewer
+        src="data:image/png;base64,aaaa"
+        step={2}
+        total={20}
+        generating
+        canSave={false}
+        canRegenerate={false}
+        onSave={vi.fn()}
+        onCopy={vi.fn()}
+        onRegenerate={vi.fn()}
+        onEdit={onEdit}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
+  });
 });

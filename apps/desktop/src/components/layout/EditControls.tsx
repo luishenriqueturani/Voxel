@@ -42,6 +42,7 @@ type EditControlsProps = {
   onPickFolder?: () => void;
   onClearFolder?: () => void;
   onPickSource?: () => void;
+  onOpenNewImage?: () => void;
   upscaleDest?: string | null;
   onPickDest?: () => void;
   onClearDest?: () => void;
@@ -87,6 +88,7 @@ export function EditControls({
   onPickFolder = ignoreReference,
   onClearFolder = ignoreReference,
   onPickSource = ignoreReference,
+  onOpenNewImage = ignoreReference,
   upscaleDest = null,
   onPickDest = ignoreReference,
   onClearDest = ignoreReference,
@@ -146,6 +148,19 @@ export function EditControls({
             />
           ))}
         </ChoiceGroup>
+      ) : (
+        <Button variant="ghost" className="justify-start" onClick={onOpenNewImage}>
+          {t("edit.openNewImage")}
+        </Button>
+      )}
+      {editing && mode !== "upscale" ? (
+        <div className="flex flex-col gap-1 text-sm">
+          <span>{t("edit.upscaleSource")}</span>
+          {hasSource ? <p className="text-xs text-zinc-500">{t("edit.usingCurrent")}</p> : null}
+          <Button variant="ghost" className="justify-start" onClick={onPickSource}>
+            {t("edit.pickSource")}
+          </Button>
+        </div>
       ) : null}
       {mode === "upscale" ? (
         <UpscaleFields

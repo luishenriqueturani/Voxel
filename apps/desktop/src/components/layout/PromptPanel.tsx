@@ -58,6 +58,7 @@ type PromptPanelProps = {
   onPickFolder?: () => void;
   onClearFolder?: () => void;
   onPickSource?: () => void;
+  onOpenNewImage?: () => void;
   upscaleDest?: string | null;
   onPickDest?: () => void;
   onClearDest?: () => void;
@@ -144,6 +145,7 @@ export function PromptPanel({
   onPickFolder = ignoreReference,
   onClearFolder = ignoreReference,
   onPickSource = ignoreReference,
+  onOpenNewImage = ignoreReference,
   upscaleDest = null,
   onPickDest = ignoreReference,
   onClearDest = ignoreReference,
@@ -332,6 +334,7 @@ export function PromptPanel({
             onPickFolder={onPickFolder}
             onClearFolder={onClearFolder}
             onPickSource={onPickSource}
+            onOpenNewImage={onOpenNewImage}
             upscaleDest={upscaleDest}
             onPickDest={onPickDest}
             onClearDest={onClearDest}

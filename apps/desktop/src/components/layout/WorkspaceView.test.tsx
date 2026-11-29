@@ -237,6 +237,15 @@ describe("WorkspaceView", () => {
     expect(screen.getByRole("combobox", { name: "Família" })).toHaveValue("qwen");
   });
 
+  it("abre a pintura da imagem gerada pelo painel direito", async () => {
+    const user = userEvent.setup();
+    render(<View shown="data:image/png;base64,aaaa" sourcePath="/tmp/origem.png" />);
+    expect(screen.getByRole("radio", { name: "Nova imagem" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    expect(screen.getByRole("radio", { name: "Pintar" })).toBeChecked();
+    expect(screen.getByRole("slider", { name: "Pincel" })).toBeInTheDocument();
+  });
+
   it("confirma o destino antes de ampliar", async () => {
     const user = userEvent.setup();
     const onGenerate = vi.fn();

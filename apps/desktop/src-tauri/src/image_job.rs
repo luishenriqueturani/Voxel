@@ -84,7 +84,7 @@ fn vary_request(call: &ImageCall, output: &str) -> Result<Img2ImgRequest, String
 
 fn paint_request(call: &ImageCall, output: &str) -> Result<InpaintRequest, String> {
     let image_path = source_file(call, "abra uma imagem para pintar")?;
-    let mask = write_mask(&call.output, call.mask_png.as_deref())?;
+    let mask = write_mask(&call.output, call.mask_png.as_deref(), &image_path)?;
     Ok(InpaintRequest {
         job_id: call.job_id.clone(),
         prompt: call.prompt.clone(),
@@ -122,11 +122,13 @@ fn strength_of(value: f64) -> f64 {
     }
 }
 
-fn write_mask(output: &Path, encoded: Option<&str>) -> Result<PathBuf, String> {
+fn write_mask(output: &Path, encoded: Option<&str>, source: &str) -> Result<PathBuf, String> {
     let Some(encoded) = encoded.filter(|value| !value.is_empty()) else {
         return Err("pinte a área que deve mudar".to_owned());
     };
     let bytes = decode_png(encoded)?;
+    let fitted = voxel_imaging::fit_mask_to_source(&bytes, Path::new(source))
+        .map_err(|error| error.to_string())?;
     let path = output.with_file_name("mascara.png");
     if let Some(parent) = path
         .parent()
@@ -134,7 +136,7 @@ fn write_mask(output: &Path, encoded: Option<&str>) -> Result<PathBuf, String> {
     {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    std::fs::write(&path, bytes).map_err(|error| error.to_string())?;
+    std::fs::write(&path, fitted).map_err(|error| error.to_string())?;
     Ok(path)
 }
 
@@ -223,6 +225,14 @@ mod tests {
     use super::*;
     use crate::setup::encode_base64;
 
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90,
+        0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x78, 0xDA, 0x63, 0xF8,
+        0xFF, 0xFF, 0x3F, 0x00, 0x05, 0xFE, 0x02, 0xFE, 0x33, 0x12, 0x95, 0x14, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
     fn call(mode: &str, folder: &Path) -> ImageCall {
         ImageCall {
             mode: mode.to_owned(),
@@ -284,16 +294,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let source = folder.join("origem.png");
-        std::fs::write(&source, "png").unwrap();
-        let magic = b"\x89PNG\r\n\x1a\nextra";
+        std::fs::write(&source, TINY_PNG).unwrap();
         let mut ready = call("inpaint", &folder);
         ready.source_path = Some(source.display().to_string());
-        ready.mask_png = Some(format!("data:image/png;base64,{}", encode_base64(magic)));
+        ready.mask_png = Some(format!("data:image/png;base64,{}", encode_base64(TINY_PNG)));
         let Prepared::Paint(request) = prepare(&ready).unwrap() else {
             panic!("pintar");
         };
         let written = std::fs::read(folder.join("mascara.png")).unwrap();
-        assert_eq!(written, magic);
+        assert_eq!(written, TINY_PNG);
         assert_eq!(
             request.mask_path,
             folder.join("mascara.png").display().to_string()

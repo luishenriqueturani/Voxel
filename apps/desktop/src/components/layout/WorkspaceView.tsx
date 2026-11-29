@@ -439,6 +439,10 @@ export function WorkspaceView({
             setUpscaleDest(null);
           }}
           onPickSource={onOpenImage}
+          onOpenNewImage={() => {
+            setEditMode("new");
+            onOpenImage();
+          }}
           upscaleDest={upscaleDest}
           onPickDest={() => {
             const source = upscaleFolder ?? sourcePath;
@@ -523,6 +527,12 @@ export function WorkspaceView({
               onSave={onSave}
               onCopy={onCopy}
               onRegenerate={onRegenerate}
+              onEdit={() => {
+                setShowGallery(false);
+                if (editMode === "new") {
+                  setEditMode("inpaint");
+                }
+              }}
               onRemoveBackground={onRemoveBackground}
               onSendTo3d={onSendTo3d}
               meshFiles={meshFiles}

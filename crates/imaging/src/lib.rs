@@ -4,6 +4,7 @@
 //! 320×320, divisão pelo máximo do RGB e normalização `ImageNet`.
 
 mod error;
+mod mask;
 mod session;
 mod tensor;
 mod thumb;
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 use voxel_protocol::{BackgroundRemover, JobOutput, RemoveBackgroundRequest, WorkerError};
 
 pub use error::ImagingError;
+pub use mask::fit_mask_to_source;
 pub use thumb::{UI_PREVIEW_EDGE, UiPreview, preview_for_ui, thumbnail_jpeg};
 pub use upscale::{
     MAX_OUTPUT_EDGE, PaddedInput, TILE_RETRY, TILE_TIGHT, UpscalePass, UpscalePlan, UpscaleScale,
