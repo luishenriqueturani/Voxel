@@ -1,4 +1,7 @@
 //! Depois de um SIGSEGV no HIP a VRAM fica presa e o Vulkan quebra na geração seguinte.
+//!
+//! O worker e o `sd-cli` entram em grupos próprios. No crash o grupo recebe
+//! `SIGKILL` (netos HIP inclusos) e só então esta espera consulta o sysfs.
 
 use std::path::Path;
 use std::time::{Duration, Instant};

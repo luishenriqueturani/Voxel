@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -23,7 +22,7 @@ impl Running {
         if let Ok(slot) = self.pid.lock()
             && let Some(pid) = *slot
         {
-            let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+            crate::group::kill(pid);
         }
     }
 
@@ -37,6 +36,11 @@ impl Running {
         if let Ok(mut slot) = self.pid.lock() {
             *slot = None;
         }
+    }
+
+    #[cfg(test)]
+    fn has_process(&self) -> bool {
+        self.pid.lock().is_ok_and(|slot| slot.is_some())
     }
 }
 
@@ -240,6 +244,20 @@ mod tests {
     use std::time::Duration;
     use voxel_protocol::Txt2ImgRequest;
 
+    fn unique_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "voxel-sdcpp-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     fn script(dir: &Path, body: &str) -> PathBuf {
         let path = dir.join("sd-cli");
         std::fs::write(&path, body).unwrap();
@@ -267,9 +285,7 @@ mod tests {
 
     #[test]
     fn publica_o_passo_e_grava_o_png() {
-        let dir = std::env::temp_dir().join(format!("voxel-sdcpp-ok-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = unique_dir("ok");
         let binary = script(
             &dir,
             r#"#!/bin/sh
@@ -308,9 +324,7 @@ exit 0
 
     #[test]
     fn o_latente_gravado_pula_o_denoising() {
-        let dir = std::env::temp_dir().join(format!("voxel-sdcpp-latent-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = unique_dir("latent");
         let binary = script(
             &dir,
             r#"#!/bin/sh
@@ -349,9 +363,7 @@ exit 134
 
     #[test]
     fn cancelar_interrompe_a_espera() {
-        let dir = std::env::temp_dir().join(format!("voxel-sdcpp-cancel-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = unique_dir("cancel");
         let binary = script(
             &dir,
             "#!/bin/sh\nif [ \"$1\" = \"--list-devices\" ]; then printf 'Vulkan0\\tGPU\\n'; exit 0; fi\nexec sleep 30\n",
@@ -359,7 +371,13 @@ exit 134
         let running = Arc::new(Running::default());
         let flag = Arc::clone(&running);
         thread::spawn(move || {
-            thread::sleep(Duration::from_millis(200));
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while !flag.has_process() {
+                if std::time::Instant::now() >= deadline {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
             flag.cancel();
         });
         let error = txt2img(
@@ -377,9 +395,7 @@ exit 134
 
     #[test]
     fn a_falha_traz_codigo_sinal_e_o_banner_da_gpu() {
-        let dir = std::env::temp_dir().join(format!("voxel-sdcpp-ggml-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = unique_dir("ggml");
         let binary = script(
             &dir,
             r#"#!/bin/sh

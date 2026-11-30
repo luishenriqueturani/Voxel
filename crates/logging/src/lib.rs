@@ -7,6 +7,7 @@ mod app_log;
 mod capture;
 mod classify;
 mod report;
+mod tree;
 
 pub use app_log::{AppLog, DEFAULT_RETENTION_DAYS, LogError, prune_old_logs};
 pub use capture::{DEFAULT_LINE_LIMIT, FinishedProcess, ProcessOutcome, RunningProcess};

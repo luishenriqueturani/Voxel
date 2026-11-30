@@ -24,14 +24,14 @@ impl Finished {
 }
 
 pub(crate) fn listed_device(binary: &Path, backend: &str) -> Result<String, String> {
-    let output = Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .arg("--list-devices")
         .env_remove("HSA_OVERRIDE_GFX_VERSION")
         .env_remove("PYTORCH_ROCM_ARCH")
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|error| error.to_string())?;
+        .stderr(Stdio::piped());
+    let output = output_with_retry(&mut command)?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     let combined = format!("{stdout}\n{stderr}");
@@ -50,6 +50,21 @@ pub(crate) fn listed_device(binary: &Path, backend: &str) -> Result<String, Stri
         &stdout,
         &stderr,
     ))
+}
+
+fn output_with_retry(command: &mut Command) -> Result<std::process::Output, String> {
+    let mut last = String::from("não foi possível iniciar o processo");
+    for _ in 0..5 {
+        match command.output() {
+            Ok(output) => return Ok(output),
+            Err(error) if error.raw_os_error() == Some(26) => {
+                last = error.to_string();
+                thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err(last)
 }
 
 pub(crate) fn persist_log(marker: &Path, detail: &str) {
@@ -80,8 +95,22 @@ pub(crate) fn spawn(
     for (key, value) in env {
         command.env(key, value);
     }
-    let mut child = command.spawn().map_err(|error| error.to_string())?;
-    running.remember(child.id());
+    crate::group::isolate(&mut command);
+    let mut child = crate::group::spawn(&mut command)?;
+    let pgid = child.id();
+    running.remember(pgid);
+    let guard = crate::group::Guard::new(pgid);
+    let stop_watch = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watching = Arc::clone(&stop_watch);
+    let group_watch = thread::spawn(move || {
+        while !watching.load(std::sync::atomic::Ordering::Relaxed) {
+            if crate::group::leader_finished(pgid) {
+                crate::group::kill(pgid);
+                return;
+            }
+            thread::sleep(std::time::Duration::from_millis(50));
+        }
+    });
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let logged = Arc::new(Mutex::new(String::new()));
@@ -102,7 +131,11 @@ pub(crate) fn spawn(
     if let Some(stdout) = stdout {
         read_progress(stdout, running, preview, on_progress, &mut stdout_tail);
     }
+    stop_watch.store(true, std::sync::atomic::Ordering::Relaxed);
+    // Mata o grupo ainda com o líder zumbi, antes do `wait` libertar o PID.
+    drop(guard);
     let status = child.wait().map_err(|error| error.to_string())?;
+    let _ = group_watch.join();
     running.clear();
     let _ = stderr_thread.join();
     let stderr_text = logged
@@ -280,6 +313,60 @@ mod tests {
         assert!(error.contains("ggml_cuda_init"));
         assert!(error.contains("código: 1"));
         assert!(error.contains("--- stderr ---"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_segfault_mata_o_neto_do_grupo() {
+        use std::path::Path;
+        use std::time::{Duration, Instant};
+
+        use crate::run::Running;
+
+        let dir = std::env::temp_dir().join(format!(
+            "voxel-cli-tree-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let neto = dir.join("neto.pid");
+        let neto_path = neto.display().to_string();
+        let binary = script(
+            &dir,
+            r#"#!/bin/sh
+sleep 30 >/dev/null 2>&1 &
+echo $! > "$VOXEL_NETO"
+kill -SEGV $$
+"#,
+        );
+        let running = Running::default();
+        let finished = spawn(
+            &binary,
+            &[],
+            &[("VOXEL_NETO", neto_path.as_str())],
+            &running,
+            &dir.join("preview.png"),
+            &mut |_, _, _| {},
+        )
+        .unwrap();
+        assert_eq!(finished.signal, Some(11));
+        let pid: u32 = std::fs::read_to_string(&neto)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Path::new(&format!("/proc/{pid}")).exists() {
+            assert!(
+                Instant::now() < deadline,
+                "o neto {pid} ainda está vivo depois do SIGSEGV"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

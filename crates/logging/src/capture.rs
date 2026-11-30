@@ -61,8 +61,10 @@ impl LineBuffer {
 ///
 /// As últimas `line_limit` linhas de `stdout` e de `stderr` ficam disponíveis
 /// antes do término. Um `SIGABRT` fecha o pipe, e o que já tinha sido escrito permanece.
+/// O filho entra num grupo próprio: no `Drop`, o grupo inteiro recebe `SIGKILL`.
 pub struct RunningProcess {
     child: Option<Child>,
+    pgid: u32,
     stdout: Arc<Mutex<LineBuffer>>,
     stderr: Arc<Mutex<LineBuffer>>,
     stdout_thread: Option<JoinHandle<()>>,
@@ -78,7 +80,9 @@ impl RunningProcess {
     /// Falha se o processo não puder ser criado ou se o sistema não entregar os pipes.
     pub fn spawn(mut command: Command, line_limit: usize) -> std::io::Result<Self> {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        crate::tree::isolate(&mut command);
         let mut child = command.spawn()?;
+        let pgid = child.id();
         let stdout = child
             .stdout
             .take()
@@ -91,6 +95,7 @@ impl RunningProcess {
         let stderr_buffer = Arc::new(Mutex::new(LineBuffer::new(line_limit)));
         Ok(Self {
             child: Some(child),
+            pgid,
             stdout_thread: Some(spawn_reader(stdout, Arc::clone(&stdout_buffer))),
             stderr_thread: Some(spawn_reader(stderr, Arc::clone(&stderr_buffer))),
             stdout: stdout_buffer,
@@ -172,7 +177,7 @@ impl RunningProcess {
 impl Drop for RunningProcess {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
+            crate::tree::kill(self.pgid);
             let _ = child.wait();
         }
         self.join_readers();
@@ -295,5 +300,33 @@ mod tests {
             .unwrap();
         assert!(finished.stdout.contains("antes"), "{}", finished.stdout);
         assert_eq!(finished.outcome.signal, Some(6));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn o_drop_mata_o_neto_do_grupo() {
+        use std::path::Path;
+
+        let running = RunningProcess::spawn(shell("sleep 30 & echo $!; wait"), 10).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let pid = loop {
+            if let Ok(pid) = running.stdout_text().trim().parse::<u32>() {
+                break pid;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "o pid do neto não chegou na saída"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        drop(running);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Path::new(&format!("/proc/{pid}")).exists() {
+            assert!(
+                Instant::now() < deadline,
+                "o neto {pid} ainda está vivo depois do Drop"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
