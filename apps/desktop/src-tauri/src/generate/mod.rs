@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use voxel_hardware::{GenerationDefaults, Profile, defaults_for};
 use voxel_models::{clamp_cfg, family_of};
 use voxel_protocol::{ImageBackend, LoadModelRequest, ModelKind, WorkerEvent, WorkerProcess};
@@ -15,10 +15,10 @@ use crate::db::{Database, GenerationRecord};
 use crate::output::{self, ImageMetadata};
 use crate::paths::AppPaths;
 use crate::probe::{SdBinaries, discover};
-use crate::setup::encode_base64;
 
 mod config;
 mod fallback;
+mod progress;
 
 pub use config::{ModelCheck, inspect};
 
@@ -82,19 +82,6 @@ pub struct GeneratedImage {
 pub struct GeneratedFile {
     pub path: String,
     pub seed: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GenerationProgress {
-    step: i64,
-    total: i64,
-    preview: Option<String>,
-    index: u32,
-    count: u32,
-    ready: bool,
-    path: Option<String>,
-    seed: Option<i64>,
 }
 
 /// Backend em uso: a escolha manual, senão o recomendado pelo setup.
@@ -177,6 +164,7 @@ pub fn generate(
     if jobs.stopped() {
         return Err("cancelado".to_owned());
     }
+    progress::emit_phase(app, "engine", 0, request.count.max(1));
     let choice = backend_choice(database)?;
     let backend = if BACKENDS.contains(&request.backend.as_str()) {
         request.backend.as_str()
@@ -245,6 +233,7 @@ impl RenderCtx<'_> {
         }
         let cli = binary_for(bins, backend).ok_or("sd-cli ausente")?;
         let cli_path = cli.display().to_string();
+        progress::emit_phase(self.app, "engine", 0, self.limits.count);
         let worker = WorkerProcess::spawn_with(
             &worker_binary()?,
             "ok",
@@ -255,6 +244,7 @@ impl RenderCtx<'_> {
             Duration::from_mins(3),
         )
         .map_err(|error| error.to_string())?;
+        progress::emit_phase(self.app, "model", 0, self.limits.count);
         worker
             .load_model(&LoadModelRequest {
                 model_id: self.request.model_id.clone(),
@@ -318,18 +308,14 @@ impl RenderCtx<'_> {
                 crate::caption::schedule(self.app, self.database, self.paths, &self.request.prompt);
             }
             let path = output.display().to_string();
-            let _ = self.app.emit(
-                "generation://progress",
-                GenerationProgress {
-                    step: self.limits.steps,
-                    total: self.limits.steps,
-                    preview: preview_base64(&output),
-                    index,
-                    count: self.limits.count,
-                    ready: true,
-                    path: Some(path.clone()),
-                    seed: Some(image_seed),
-                },
+            progress::emit_ready(
+                self.app,
+                self.limits.steps,
+                progress::preview_base64(&output),
+                index,
+                self.limits.count,
+                path.clone(),
+                image_seed,
             );
             last_path.clone_from(&path);
             images.push(GeneratedFile {
@@ -376,9 +362,7 @@ fn limits_of(request: &GenerateRequest) -> Limits {
     }
 }
 
-fn keep_step(total: i64, expected: i64, has_preview: bool) -> bool {
-    total == expected || has_preview
-}
+pub(crate) use progress::keep_step;
 
 fn render_one(
     app: &AppHandle,
@@ -403,33 +387,22 @@ fn render_one(
     let image_count = limits.count;
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
-    let progress = std::thread::spawn(move || {
+    let watch = std::thread::spawn(move || {
         let _ = WorkerProcess::watch_until(port, &token, &watched, &flag, |event| {
             if let WorkerEvent::Progress(step) = event {
                 let preview = step
                     .preview_path
                     .as_deref()
-                    .and_then(|path| preview_base64(Path::new(path)));
+                    .and_then(|path| progress::preview_base64(Path::new(path)));
                 // O img2img anda menos passos que o pedido. O decode em tiles não traz prévia.
                 if !keep_step(step.total, expected, preview.is_some()) {
                     return;
                 }
-                let _ = emitter.emit(
-                    "generation://progress",
-                    GenerationProgress {
-                        step: step.step,
-                        total: step.total,
-                        preview,
-                        index,
-                        count: image_count,
-                        ready: false,
-                        path: None,
-                        seed: None,
-                    },
-                );
+                progress::emit_step(&emitter, step.step, step.total, preview, index, image_count);
             }
         });
     });
+    progress::emit_phase(app, "model", index, image_count);
     let generated = image_job::submit(
         worker,
         &ImageCall {
@@ -450,7 +423,7 @@ fn render_one(
         },
     );
     stop.store(true, Ordering::Relaxed);
-    let _ = progress.join();
+    let _ = watch.join();
     if let Err(error) = generated {
         if app.state::<crate::live_job::LiveJobs>().stopped() || error.contains("cancelado") {
             let _ = std::fs::remove_file(output);
@@ -576,14 +549,6 @@ fn worker_binary() -> Result<PathBuf, String> {
         }
     }
     Err("worker voxel-sdcpp ausente".to_owned())
-}
-
-/// PNG em base64 para o `<img>`. No Linux o `asset://` não carrega dentro da imagem.
-fn preview_base64(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    bytes
-        .starts_with(b"\x89PNG\r\n\x1a\n")
-        .then(|| encode_base64(&bytes))
 }
 
 #[cfg(test)]

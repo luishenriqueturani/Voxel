@@ -287,9 +287,9 @@ No Qwen, no Moss e na Omni o clique em Gerar deixa a interface parada dezenas de
 
 Fazer logo em seguida. Mostrar o que está acontecendo em cada fase (abrir o modelo, carregar tensores, preparar o prompt, amostrar), com texto e progresso, não só o passo N de M.
 
-- [ ] Indicativo no visualizador (e na barra de status) desde o clique em Gerar até o primeiro passo da imagem
-- [ ] Fases nomeadas: abrir o motor, carregar o modelo, preparar o prompt, amostrar. Qwen/Moss/Omni passam muito tempo nas duas do meio
-- [ ] O mesmo retorno na edição (variar / pintar), não só no txt2img
+- [x] Indicativo no visualizador (e na barra de status) desde o clique em Gerar até o primeiro passo da imagem
+- [x] Fases nomeadas: abrir o motor, carregar o modelo, preparar o prompt, amostrar. Qwen/Moss/Omni passam muito tempo nas duas do meio
+- [x] O mesmo retorno na edição (variar / pintar), não só no txt2img
 
 ---
 

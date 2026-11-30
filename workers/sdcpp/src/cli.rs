@@ -3,6 +3,7 @@
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
@@ -74,13 +75,53 @@ pub(crate) fn persist_log(marker: &Path, detail: &str) {
     let _ = std::fs::write(marker.with_extension("sd-cli.log"), detail);
 }
 
+type ProgressFn = Box<dyn FnMut(i64, i64, Option<PathBuf>) + Send>;
+
+struct ProgressSink {
+    callback: Mutex<ProgressFn>,
+    last_phase: AtomicI64,
+    sampling: AtomicBool,
+}
+
+impl ProgressSink {
+    fn new(callback: impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static) -> Arc<Self> {
+        Arc::new(Self {
+            callback: Mutex::new(Box::new(callback)),
+            last_phase: AtomicI64::new(0),
+            sampling: AtomicBool::new(false),
+        })
+    }
+
+    fn phase(&self, step: i64) {
+        if self.sampling.load(Ordering::Relaxed) {
+            return;
+        }
+        let prev = self.last_phase.load(Ordering::Relaxed);
+        if step <= prev {
+            return;
+        }
+        self.last_phase.store(step, Ordering::Relaxed);
+        self.emit(step, 0, None);
+    }
+
+    fn sample(&self, step: i64, total: i64, preview: Option<PathBuf>) {
+        self.sampling.store(true, Ordering::Relaxed);
+        self.emit(step, total, preview);
+    }
+
+    fn emit(&self, step: i64, total: i64, preview: Option<PathBuf>) {
+        let mut callback = self.callback.lock().unwrap_or_else(PoisonError::into_inner);
+        callback(step, total, preview);
+    }
+}
+
 pub(crate) fn spawn(
     binary: &Path,
     args: &[String],
     env: &[(&str, &str)],
     running: &Running,
     preview: &Path,
-    on_progress: &mut impl FnMut(i64, i64, Option<PathBuf>),
+    on_progress: impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static,
 ) -> Result<Finished, String> {
     if running.cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Err("cancelado".to_owned());
@@ -115,11 +156,17 @@ pub(crate) fn spawn(
     let stderr = child.stderr.take();
     let logged = Arc::new(Mutex::new(String::new()));
     let stderr_log = Arc::clone(&logged);
+    let sink = ProgressSink::new(on_progress);
+    sink.phase(1);
+    let stderr_sink = Arc::clone(&sink);
     let stderr_thread = thread::spawn(move || {
         if let Some(stderr) = stderr {
             let mut reader = BufReader::new(stderr);
             let mut line = String::new();
             while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                if let Some(phase) = args::parse_load_phase(&line) {
+                    stderr_sink.phase(phase.step());
+                }
                 if let Ok(mut slot) = stderr_log.lock() {
                     push_tail(&mut slot, &line);
                 }
@@ -129,7 +176,7 @@ pub(crate) fn spawn(
     });
     let mut stdout_tail = String::new();
     if let Some(stdout) = stdout {
-        read_progress(stdout, running, preview, on_progress, &mut stdout_tail);
+        read_progress(stdout, running, preview, &sink, &mut stdout_tail);
     }
     stop_watch.store(true, std::sync::atomic::Ordering::Relaxed);
     // Mata o grupo ainda com o líder zumbi, antes do `wait` libertar o PID.
@@ -155,7 +202,7 @@ fn read_progress(
     stdout: impl Read,
     running: &Running,
     preview: &Path,
-    on_progress: &mut impl FnMut(i64, i64, Option<PathBuf>),
+    sink: &ProgressSink,
     stdout_tail: &mut String,
 ) {
     let mut reader = BufReader::new(stdout);
@@ -173,9 +220,12 @@ fn read_progress(
         let chunk = String::from_utf8_lossy(&buffer[..read]);
         pending.push_str(&chunk);
         push_tail(stdout_tail, &chunk);
+        if let Some(phase) = args::parse_load_phase(&pending) {
+            sink.phase(phase.step());
+        }
         if let Some((step, total)) = args::parse_progress(&pending) {
             let preview_path = preview.is_file().then(|| preview.to_path_buf());
-            on_progress(step, total, preview_path);
+            sink.sample(step, total, preview_path);
             pending.clear();
         }
     }
@@ -350,7 +400,7 @@ kill -SEGV $$
             &[("VOXEL_NETO", neto_path.as_str())],
             &running,
             &dir.join("preview.png"),
-            &mut |_, _, _| {},
+            |_, _, _| {},
         )
         .unwrap();
         assert_eq!(finished.signal, Some(11));

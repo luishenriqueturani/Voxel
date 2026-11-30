@@ -102,6 +102,7 @@ type WorkspaceViewProps = {
   shown: string | null;
   step: number;
   total: number;
+  phase?: string | null;
   image?: number;
   images?: number;
   canSave: boolean;
@@ -171,6 +172,7 @@ export function WorkspaceView({
   shown,
   step,
   total,
+  phase = null,
   image = 0,
   images = 0,
   canSave,
@@ -525,6 +527,7 @@ export function WorkspaceView({
                   image={image}
                   images={images}
                   total={total}
+                  phase={phase}
                   generating={generating}
                   canSave={canSave}
                   canRegenerate={canRegenerate}

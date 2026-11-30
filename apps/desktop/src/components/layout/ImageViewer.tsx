@@ -37,21 +37,13 @@ type ImageViewerProps = {
   mosaic?: boolean;
   onToggleMosaic?: () => void;
   generating?: boolean;
+  phase?: string | null;
   versions?: ImageVersion[];
   versionIndex?: number;
   onSelectVersion?: (index: number) => void;
   viewOnly?: boolean;
   previousSrc?: string | null;
 };
-
-function Preparing() {
-  const { t } = useTranslation();
-  return (
-    <p className="absolute bottom-3 left-3 z-10 max-w-sm rounded bg-black/70 px-3 py-2 text-sm text-white">
-      {t("generation.preparing")}
-    </p>
-  );
-}
 
 function fileName(path: string): string {
   const parts = path.split(/[/\\]/);
@@ -85,6 +77,7 @@ export function ImageViewer({
   mosaic = false,
   onToggleMosaic,
   generating = false,
+  phase = null,
   versions = [],
   versionIndex = 0,
   onSelectVersion,
@@ -144,24 +137,27 @@ export function ImageViewer({
             onPercent={setPercent}
           >
             {generating ? (
-              total > 0 ? (
-                <WorkCard step={step} total={total} image={image} images={images} />
-              ) : (
-                <Preparing />
-              )
+              <WorkCard
+                step={step}
+                total={total}
+                image={image}
+                images={images}
+                phase={phase ?? (total > 0 ? null : "engine")}
+              />
             ) : null}
           </ImageStage>
         ) : (
           <div className="relative flex h-full min-h-0 w-full flex-col items-center justify-center gap-1 text-sm text-zinc-500">
-            {generating && total > 0 ? (
-              <WorkCard step={step} total={total} image={image} images={images} />
+            {generating ? (
+              <WorkCard
+                step={step}
+                total={total}
+                image={image}
+                images={images}
+                phase={phase ?? (total > 0 ? null : "engine")}
+              />
             ) : (
-              <>
-                {generating && images > 1 ? (
-                  <p>{t("generation.image", { image, images })}</p>
-                ) : null}
-                <p>{generating ? t("generation.preparing") : t("main.empty")}</p>
-              </>
+              <p>{t("main.empty")}</p>
             )}
           </div>
         )}

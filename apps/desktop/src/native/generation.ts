@@ -13,6 +13,7 @@ export type GenerationProgress = {
   ready?: boolean;
   path?: string | null;
   seed?: number | null;
+  phase?: string | null;
 };
 
 export type ImageVersion = {

@@ -201,7 +201,9 @@
     "celsius": "{{value}} °C",
     "download": "Downloading {{name}}",
     "downloadVerify": "Checking {{name}}",
-    "downloadWaiting": "{{count}} queued"
+    "downloadWaiting": "{{count}} queued",
+    "generation": "Generation: {{label}}",
+    "generationStep": "Generation: {{label}} {{step}}/{{total}}"
   },
   "settings": {
     "title": "Settings",
@@ -526,7 +528,19 @@
     "step": "Step {{step}} of {{total}}",
     "image": "Image {{image}} of {{images}}",
     "working": "Working…",
-    "preparing": "Preparing the prompt. The image starts at the first step."
+    "preparing": "Preparing the prompt. The image starts at the first step.",
+    "phases": {
+      "engine": "Opening the engine",
+      "model": "Loading the model",
+      "prompt": "Preparing the prompt",
+      "sample": "Sampling"
+    },
+    "hints": {
+      "engine": "The image worker is starting.",
+      "model": "Tensors and LoRA go into memory. Large models spend time here.",
+      "prompt": "The tokenizer and the text are being built.",
+      "sample": "The image advances at each step."
+    }
   },
   "viewer": {
     "zoomIn": "Zoom in",

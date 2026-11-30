@@ -195,6 +195,7 @@ fn track_job(state: &AppState, job_id: &str) -> Arc<Job> {
     let mut book = state.jobs.lock().unwrap_or_else(PoisonError::into_inner);
     take_cancel(&mut book.cancelled, job_id, &job.running);
     book.running.insert(job_id.to_owned(), Arc::clone(&job));
+    job.push(progress(job_id, 1, 0, None));
     job
 }
 
@@ -230,19 +231,10 @@ async fn txt2img(State(state): State<AppState>, Json(body): Json<Txt2ImgRequest>
     let job_id = body.job_id.clone();
     let cli = state.cli.clone();
     let backend = state.backend.clone();
-    let watched = Arc::clone(&job);
-    let report_id = job_id.clone();
+    let running = Arc::clone(&job.running);
+    let on_progress = watch_progress(&job, &job_id);
     let result = tokio::task::spawn_blocking(move || {
-        run::txt2img(
-            &cli,
-            &model,
-            &backend,
-            &body,
-            &watched.running,
-            |step, total, preview| {
-                watched.push(progress(&report_id, step, total, preview.as_ref()));
-            },
-        )
+        run::txt2img(&cli, &model, &backend, &body, running.as_ref(), on_progress)
     })
     .await;
     job_response(&job, job_id, result)
@@ -256,19 +248,10 @@ async fn img2img(State(state): State<AppState>, Json(body): Json<Img2ImgRequest>
     let job_id = body.job_id.clone();
     let cli = state.cli.clone();
     let backend = state.backend.clone();
-    let watched = Arc::clone(&job);
-    let report_id = job_id.clone();
+    let running = Arc::clone(&job.running);
+    let on_progress = watch_progress(&job, &job_id);
     let result = tokio::task::spawn_blocking(move || {
-        run::img2img(
-            &cli,
-            &model,
-            &backend,
-            &body,
-            &watched.running,
-            |step, total, preview| {
-                watched.push(progress(&report_id, step, total, preview.as_ref()));
-            },
-        )
+        run::img2img(&cli, &model, &backend, &body, running.as_ref(), on_progress)
     })
     .await;
     job_response(&job, job_id, result)
@@ -282,19 +265,10 @@ async fn inpaint(State(state): State<AppState>, Json(body): Json<InpaintRequest>
     let job_id = body.job_id.clone();
     let cli = state.cli.clone();
     let backend = state.backend.clone();
-    let watched = Arc::clone(&job);
-    let report_id = job_id.clone();
+    let running = Arc::clone(&job.running);
+    let on_progress = watch_progress(&job, &job_id);
     let result = tokio::task::spawn_blocking(move || {
-        run::inpaint(
-            &cli,
-            &model,
-            &backend,
-            &body,
-            &watched.running,
-            |step, total, preview| {
-                watched.push(progress(&report_id, step, total, preview.as_ref()));
-            },
-        )
+        run::inpaint(&cli, &model, &backend, &body, running.as_ref(), on_progress)
     })
     .await;
     job_response(&job, job_id, result)
@@ -392,6 +366,17 @@ impl Job {
     fn finish(&self) {
         *self.done.lock().unwrap_or_else(PoisonError::into_inner) = true;
         self.notify.notify_waiters();
+    }
+}
+
+fn watch_progress(
+    job: &Arc<Job>,
+    job_id: &str,
+) -> impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static {
+    let watched = Arc::clone(job);
+    let report_id = job_id.to_owned();
+    move |step, total, preview| {
+        watched.push(progress(&report_id, step, total, preview.as_ref()));
     }
 }
 

@@ -496,6 +496,7 @@ export default function App() {
             shown={shown}
             step={generating ? (frame?.step ?? 0) : 0}
             total={generating ? (frame?.total ?? 0) : 0}
+            phase={generating ? (frame?.phase ?? "engine") : null}
             image={generating ? (frame?.image ?? 0) : 0}
             images={generating ? (frame?.images ?? 0) : 0}
             canSave={selected !== null && !generating && !removing}
@@ -564,6 +565,10 @@ export default function App() {
         <StatusBar
           status={machine}
           environment={python.progress}
+          generating={generating}
+          generationPhase={generating ? (frame?.phase ?? "engine") : null}
+          generationStep={generating ? (frame?.step ?? 0) : 0}
+          generationTotal={generating ? (frame?.total ?? 0) : 0}
           onOpenSettings={() => setView("settings")}
           onOpenQueue={() => setView("queue")}
         />

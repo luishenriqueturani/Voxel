@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueueJob } from "../../hooks/useQueueJob";
+import { asGenerationPhase } from "../../lib/generationPhase";
 import {
+  type GenerationProgress,
   imageSrc,
   listenToGenerationProgress,
-  type GenerationProgress,
 } from "../../native/generation";
 import {
   itemStatusKey,
   loadQueueThumbnails,
   previewQueueItem,
+  type QueueJob,
   queueCounts,
   queueJobFinished,
-  type QueueJob,
 } from "../../native/queue";
 import { ImageStage } from "./ImageStage";
 import { QueueControls } from "./QueueControls";
@@ -27,6 +28,7 @@ type Frame = {
   preview: string | null;
   image: number;
   images: number;
+  phase: string | null;
 };
 
 export function FlowPreview({ queued }: FlowPreviewProps) {
@@ -124,7 +126,7 @@ export function FlowPreview({ queued }: FlowPreviewProps) {
             {job === null
               ? t("flows.previewEmpty")
               : generating
-                ? t("generation.preparing")
+                ? t(`generation.phases.${asGenerationPhase(frame?.phase) ?? "engine"}`)
                 : t("flows.previewNone")}
           </figcaption>
         ) : (
@@ -135,6 +137,10 @@ export function FlowPreview({ queued }: FlowPreviewProps) {
                 {frame.images > 1
                   ? ` · ${t("generation.image", { image: frame.image, images: frame.images })}`
                   : ""}
+              </p>
+            ) : generating ? (
+              <p className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-xs text-white">
+                {t(`generation.phases.${asGenerationPhase(frame?.phase) ?? "engine"}`)}
               </p>
             ) : null}
           </ImageStage>
@@ -212,5 +218,6 @@ function frameFrom(progress: GenerationProgress): Frame {
     preview: progress.preview,
     image: (progress.index ?? 0) + 1,
     images: progress.count ?? 1,
+    phase: asGenerationPhase(progress.phase) ?? (progress.total > 0 ? "sample" : "engine"),
   };
 }

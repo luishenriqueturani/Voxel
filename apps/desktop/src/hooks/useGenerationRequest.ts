@@ -11,6 +11,7 @@ import { cfgFamilyFor } from "../lib/cfgFamily";
 import { rememberRun } from "../lib/debugReport";
 import { blankEdit, canStartEdit, type EditPayload, generationRequest } from "../lib/edit";
 import { blockIfBadConfig } from "../lib/generationGate";
+import { asGenerationPhase } from "../lib/generationPhase";
 import { applyEditResult } from "../lib/imageVersions";
 import {
   type MeshOrigin,
@@ -38,15 +39,23 @@ export type Frame = {
   preview: string | null;
   image: number;
   images: number;
+  phase: string | null;
 };
 
+export function startingFrame(): Frame {
+  return { step: 0, total: 0, preview: null, image: 1, images: 1, phase: "engine" };
+}
+
 function frameFrom(progress: GenerationProgress, current: Frame | null): Frame {
+  const named = asGenerationPhase(progress.phase);
+  const phase = named ?? (progress.total > 0 ? "sample" : null) ?? current?.phase ?? "engine";
   return {
     step: progress.step,
     total: progress.total,
     preview: progress.preview ?? current?.preview ?? null,
     image: (progress.index ?? 0) + 1,
     images: progress.count ?? 1,
+    phase,
   };
 }
 
@@ -303,7 +312,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
             setPendingPrompt(prompt);
             setSlides([]);
             setSlideIndex(0);
-            setFrame(null);
+            setFrame(startingFrame());
             const seed = chosenSeed(params.seed, seedOverride);
             noteRun(modelId, backend ?? imageBackend, outputMode, "nenhuma", runParams, seed);
             const image = await generateImage(
@@ -392,7 +401,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
           setSlides([]);
           setSlideIndex(0);
         }
-        setFrame(null);
+        setFrame(startingFrame());
         const seed = chosenSeed(params.seed, seedOverride);
         noteRun(modelId, backend ?? imageBackend, outputMode, edit.mode, runParams, seed);
         await generateImage(

@@ -1,17 +1,30 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDownloadQueue } from "../../downloads/DownloadProvider";
 import { useQueueJob } from "../../hooks/useQueueJob";
+import { asGenerationPhase } from "../../lib/generationPhase";
 import { environmentLabel } from "../../lib/pythonStatus";
+import { listenToGenerationProgress } from "../../native/generation";
 import type { PythonProgress } from "../../native/pythonEnv";
-import { queueCounts } from "../../native/queue";
+import { queueCounts, queueJobFinished } from "../../native/queue";
 import type { MachineStatus } from "../../native/status";
 
 type StatusBarProps = {
   status: MachineStatus | null;
   environment?: PythonProgress;
+  generating?: boolean;
+  generationPhase?: string | null;
+  generationStep?: number;
+  generationTotal?: number;
   onOpenSettings: () => void;
   onOpenQueue: () => void;
+};
+
+type LiveGeneration = {
+  phase: string | null;
+  step: number;
+  total: number;
 };
 
 function imageBackendName(
@@ -29,12 +42,71 @@ function gib(bytes: number): string {
   return (bytes / 1024 ** 3).toFixed(1);
 }
 
-export function StatusBar({ status, environment, onOpenSettings, onOpenQueue }: StatusBarProps) {
+function generationLabel(
+  phase: string | null | undefined,
+  step: number,
+  total: number,
+  t: (key: string, values?: Record<string, unknown>) => string,
+): string {
+  const named = asGenerationPhase(phase) ?? (total > 0 ? "sample" : "engine");
+  const label = t(`generation.phases.${named}`);
+  if (named === "sample" && total > 0) {
+    return t("status.generationStep", { label, step, total });
+  }
+  return t("status.generation", { label });
+}
+
+export function StatusBar({
+  status,
+  environment,
+  generating = false,
+  generationPhase = null,
+  generationStep = 0,
+  generationTotal = 0,
+  onOpenSettings,
+  onOpenQueue,
+}: StatusBarProps) {
   const { t } = useTranslation();
   const downloads = useDownloadQueue();
   const { job } = useQueueJob();
   const counts = queueCounts(job);
   const unknown = t("status.unknown");
+  const queueBusy =
+    job !== null &&
+    !queueJobFinished(job) &&
+    job.items.some((item) => item.status === "images" || item.status === "mesh");
+  const [live, setLive] = useState<LiveGeneration | null>(null);
+  const watching = generating || queueBusy;
+  useEffect(() => {
+    if (!watching) {
+      setLive(null);
+      return;
+    }
+    let stop: () => void = () => undefined;
+    let cancelled = false;
+    void listenToGenerationProgress((progress) => {
+      setLive({
+        phase: progress.phase ?? null,
+        step: progress.step,
+        total: progress.total,
+      });
+    }).then((unlisten) => {
+      if (cancelled) {
+        unlisten();
+        return;
+      }
+      stop = unlisten;
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [watching]);
+  const shown = generating
+    ? { phase: generationPhase, step: generationStep, total: generationTotal }
+    : queueBusy
+      ? live
+      : null;
   const queueLabel =
     job === null ? unknown : t(counts.paused ? "queue.progressPaused" : "queue.progress", counts);
   const download = downloadLabel(downloads, t);
@@ -53,6 +125,9 @@ export function StatusBar({ status, environment, onOpenSettings, onOpenQueue }: 
       <span>
         {t("status.imageBackend")}: {backend}
       </span>
+      {shown === null ? null : (
+        <span aria-live="polite">{generationLabel(shown.phase, shown.step, shown.total, t)}</span>
+      )}
       <span>
         {t("status.vram")}: {memory(status?.vramUsedBytes ?? null, status?.vramTotalBytes ?? null)}
       </span>

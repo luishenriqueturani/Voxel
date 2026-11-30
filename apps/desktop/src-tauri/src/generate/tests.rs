@@ -88,5 +88,6 @@ fn a_proporcao_entra_na_grade_de_64() {
 fn a_previa_da_edicao_entra_mesmo_com_outro_total() {
     assert!(super::keep_step(20, 20, false));
     assert!(super::keep_step(15, 20, true));
+    assert!(super::keep_step(0, 20, false));
     assert!(!super::keep_step(4, 20, false));
 }

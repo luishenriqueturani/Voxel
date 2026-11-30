@@ -44,7 +44,7 @@ export async function runUpscale({
   holdEdit();
   generatingRef.current = true;
   setGenerating(true);
-  setFrame({ step: 0, total: 100, preview: null, image: 1, images: 1 });
+  setFrame({ step: 0, total: 100, preview: null, image: 1, images: 1, phase: null });
   try {
     const result = await upscaleImages(
       source,
@@ -57,6 +57,7 @@ export async function runUpscale({
           preview: null,
           image: 1,
           images: 1,
+          phase: null,
         });
       },
       edit.upscaleDest ?? null,

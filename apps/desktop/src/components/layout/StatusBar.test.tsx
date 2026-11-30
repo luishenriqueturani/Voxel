@@ -12,6 +12,10 @@ vi.mock("@tauri-apps/api/core", () => ({
   isTauri: () => true,
 }));
 
+vi.mock("../../native/generation", () => ({
+  listenToGenerationProgress: vi.fn(async () => () => undefined),
+}));
+
 vi.mock("../../native/queue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../native/queue")>();
   return {
@@ -88,6 +92,22 @@ describe("StatusBar no app Tauri", () => {
     expect(bar).toHaveTextContent("RAM: 8.0/32.0 GiB");
     expect(bar).toHaveTextContent("Temp. CPU: 54 °C");
     expect(bar).toHaveTextContent("Temp. GPU: 48 °C");
+  });
+
+  it("mostra a fase da geração na barra", () => {
+    queue.current = null;
+    render(
+      <StatusBar
+        status={null}
+        generating
+        generationPhase="model"
+        generationStep={0}
+        generationTotal={0}
+        onOpenSettings={() => undefined}
+        onOpenQueue={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("Geração: Carregando o modelo");
   });
 
   it("mostra o progresso da fila e abre a tela", async () => {

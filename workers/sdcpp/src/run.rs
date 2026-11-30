@@ -55,7 +55,7 @@ pub fn txt2img(
     backend: &str,
     request: &Txt2ImgRequest,
     running: &Running,
-    on_progress: impl FnMut(i64, i64, Option<PathBuf>),
+    on_progress: impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static,
 ) -> Result<PathBuf, String> {
     let output = PathBuf::from(&request.output_path);
     let device = listed_device(binary, backend)?;
@@ -75,7 +75,7 @@ pub fn img2img(
     backend: &str,
     request: &Img2ImgRequest,
     running: &Running,
-    on_progress: impl FnMut(i64, i64, Option<PathBuf>),
+    on_progress: impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static,
 ) -> Result<PathBuf, String> {
     if !Path::new(&request.image_path).is_file() {
         return Err("imagem de origem ausente".to_owned());
@@ -98,7 +98,7 @@ pub fn inpaint(
     backend: &str,
     request: &InpaintRequest,
     running: &Running,
-    on_progress: impl FnMut(i64, i64, Option<PathBuf>),
+    on_progress: impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static,
 ) -> Result<PathBuf, String> {
     if !Path::new(&request.image_path).is_file() {
         return Err("imagem de origem ausente".to_owned());
@@ -149,8 +149,9 @@ fn finish(
     work: &Work,
     arguments: &[String],
     running: &Running,
-    mut on_progress: impl FnMut(i64, i64, Option<PathBuf>),
+    mut on_progress: impl FnMut(i64, i64, Option<PathBuf>) + Send + 'static,
 ) -> Result<PathBuf, String> {
+    on_progress(1, 0, None);
     crate::peft::prepare(model, &running.cancel)?;
     let status = spawn(
         binary,
@@ -158,7 +159,7 @@ fn finish(
         &[("VOXEL_LATENT_OUT", work.latent.to_str().unwrap_or_default())],
         running,
         &work.preview,
-        &mut on_progress,
+        on_progress,
     )?;
     if status.success() && is_png(&work.output) {
         return Ok(work.output.clone());
@@ -224,7 +225,7 @@ fn decode_once(
         &[("VOXEL_LATENT_IN", latent.to_str().unwrap_or_default())],
         running,
         Path::new(""),
-        &mut |_, _, _| {},
+        |_, _, _| {},
     )
 }
 
@@ -306,7 +307,8 @@ printf '\r1/2 - 1.00it/s'
 exit 0
 "#,
         );
-        let mut seen = Vec::new();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = std::sync::Arc::clone(&seen);
         let output = dir.join("out.png");
         let path = txt2img(
             &binary,
@@ -314,10 +316,19 @@ exit 0
             "vulkan",
             &request(&output),
             &Running::default(),
-            |step, total, preview| seen.push((step, total, preview.is_some())),
+            move |step, total, preview| {
+                recorded
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push((step, total, preview.is_some()));
+            },
         )
         .unwrap();
         assert_eq!(path, output);
+        let seen = seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(seen.contains(&(1, 0, false)));
         assert!(seen.contains(&(1, 2, true)));
         let _ = std::fs::remove_dir_all(&dir);
     }

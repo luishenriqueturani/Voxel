@@ -62,6 +62,65 @@ pub fn parse_progress(text: &str) -> Option<(i64, i64)> {
     found
 }
 
+/// Fase de carga lida no stdout/stderr do `sd-cli`, antes do primeiro passo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadPhase {
+    Model,
+    Prompt,
+}
+
+impl LoadPhase {
+    #[must_use]
+    pub fn step(self) -> i64 {
+        match self {
+            Self::Model => 1,
+            Self::Prompt => 2,
+        }
+    }
+}
+
+/// Palavras do `sd-cli` enquanto lê tensores ou monta o texto.
+#[must_use]
+pub fn parse_load_phase(text: &str) -> Option<LoadPhase> {
+    let lower = text.to_ascii_lowercase();
+    if looks_like_prompt(&lower) {
+        Some(LoadPhase::Prompt)
+    } else if looks_like_model(&lower) {
+        Some(LoadPhase::Model)
+    } else {
+        None
+    }
+}
+
+fn looks_like_prompt(text: &str) -> bool {
+    [
+        "clip",
+        "tokenizer",
+        "tokenize",
+        "t5xxl",
+        "llm",
+        "recode",
+        "text encoder",
+        "text_encoder",
+    ]
+    .iter()
+    .any(|key| text.contains(key))
+}
+
+fn looks_like_model(text: &str) -> bool {
+    [
+        "loading model",
+        "loading tensor",
+        "apply lora",
+        "load lora",
+        "diffusion model",
+        "unet",
+        "ggml",
+    ]
+    .iter()
+    .any(|key| text.contains(key))
+}
+
 /// Nome do dispositivo cujo prefixo corresponde ao backend.
 #[must_use]
 pub fn device_for(backend: &str, devices: &[String]) -> Option<String> {
@@ -289,6 +348,27 @@ mod tests {
         let line = "\r|==== 2/4 - 1.50it/s\u{1b}[K";
         assert_eq!(parse_progress(line), Some((2, 4)));
         assert_eq!(parse_progress("sem passo"), None);
+    }
+
+    #[test]
+    fn a_carga_separa_tensores_do_texto() {
+        assert_eq!(
+            parse_load_phase("loading model from /tmp/qwen.gguf"),
+            Some(LoadPhase::Model)
+        );
+        assert_eq!(
+            parse_load_phase("apply lora at runtime"),
+            Some(LoadPhase::Model)
+        );
+        assert_eq!(
+            parse_load_phase("CLIP: loading from tokenizer.json"),
+            Some(LoadPhase::Prompt)
+        );
+        assert_eq!(
+            parse_load_phase("qwen2 recode tokenizer"),
+            Some(LoadPhase::Prompt)
+        );
+        assert_eq!(parse_load_phase("|==== 2/4 - 1.50it/s"), None);
     }
 
     #[test]

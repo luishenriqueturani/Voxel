@@ -201,7 +201,9 @@
     "celsius": "{{value}} °C",
     "download": "Baixando {{name}}",
     "downloadVerify": "Verificando {{name}}",
-    "downloadWaiting": "{{count}} na fila"
+    "downloadWaiting": "{{count}} na fila",
+    "generation": "Geração: {{label}}",
+    "generationStep": "Geração: {{label}} {{step}}/{{total}}"
   },
   "settings": {
     "title": "Configurações",
@@ -526,7 +528,19 @@
     "step": "Passo {{step}} de {{total}}",
     "image": "Imagem {{image}} de {{images}}",
     "working": "Trabalhando…",
-    "preparing": "Preparando o prompt. A imagem começa no primeiro passo."
+    "preparing": "Preparando o prompt. A imagem começa no primeiro passo.",
+    "phases": {
+      "engine": "Abrindo o motor",
+      "model": "Carregando o modelo",
+      "prompt": "Preparando o prompt",
+      "sample": "Amostrando"
+    },
+    "hints": {
+      "engine": "O worker da imagem está subindo.",
+      "model": "Os tensores e a LoRA entram na memória. Modelos grandes demoram aqui.",
+      "prompt": "O tokenizer e o texto estão sendo montados.",
+      "sample": "A imagem avança a cada passo."
+    }
   },
   "viewer": {
     "zoomIn": "Aumentar",

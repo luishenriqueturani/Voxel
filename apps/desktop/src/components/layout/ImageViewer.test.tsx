@@ -286,7 +286,7 @@ describe("ImageViewer", () => {
     expect(screen.queryByRole("slider", { name: "Divisor da comparação" })).not.toBeInTheDocument();
   });
 
-  it("avisa que o prompt está sendo preparado antes do primeiro passo", () => {
+  it("avisa a fase desde o clique até o primeiro passo", () => {
     const { rerender } = render(
       <ImageViewer
         src={null}
@@ -300,7 +300,7 @@ describe("ImageViewer", () => {
         onRegenerate={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Preparando o prompt/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Abrindo o motor");
 
     rerender(
       <ImageViewer
@@ -308,6 +308,7 @@ describe("ImageViewer", () => {
         step={0}
         total={0}
         generating
+        phase="model"
         canSave={false}
         canRegenerate={false}
         onSave={vi.fn()}
@@ -315,7 +316,7 @@ describe("ImageViewer", () => {
         onRegenerate={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Preparando o prompt/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando o modelo");
 
     rerender(
       <ImageViewer
@@ -323,6 +324,7 @@ describe("ImageViewer", () => {
         step={2}
         total={20}
         generating
+        phase="sample"
         canSave={false}
         canRegenerate={false}
         onSave={vi.fn()}
@@ -330,7 +332,7 @@ describe("ImageViewer", () => {
         onRegenerate={vi.fn()}
       />,
     );
-    expect(screen.queryByText(/Preparando o prompt/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Amostrando");
     expect(screen.getByRole("status")).toHaveTextContent("10%");
     expect(screen.queryByText(/Imagem \d de/)).not.toBeInTheDocument();
   });
