@@ -479,7 +479,6 @@ export default function App() {
             versions={generating ? undefined : selected?.versions}
             versionIndex={selected?.versionIndex ?? 0}
             onSelectVersion={selectVersion}
-            previousSrc={slideIndex > 0 ? (slides[slideIndex - 1]?.src ?? null) : null}
             onRemoveBackground={removeBackground}
             onSendTo3d={() => {
               if (selected?.path) {

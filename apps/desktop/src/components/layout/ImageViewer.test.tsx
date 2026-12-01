@@ -254,8 +254,7 @@ describe("ImageViewer", () => {
     expect(onSelectVersion).toHaveBeenCalledWith(0);
   });
 
-  it("compara a variação anterior com o divisor", async () => {
-    const user = userEvent.setup();
+  it("com várias imagens mostra o carrossel, sem o comparador", () => {
     render(
       <ImageViewer
         src="data:image/png;base64,nova"
@@ -273,17 +272,10 @@ describe("ImageViewer", () => {
         onNext={vi.fn()}
       />,
     );
-    expect(screen.getByRole("slider", { name: "Divisor da comparação" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Antes" })).toHaveAttribute(
-      "src",
-      "data:image/png;base64,antiga",
-    );
-    expect(screen.getByRole("img", { name: "Depois" })).toHaveAttribute(
-      "src",
-      "data:image/png;base64,nova",
-    );
-    await user.click(screen.getByRole("button", { name: "Comparar" }));
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: "Divisor da comparação" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Comparar" })).not.toBeInTheDocument();
   });
 
   it("avisa a fase desde o clique até o primeiro passo", () => {

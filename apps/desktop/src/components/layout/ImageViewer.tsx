@@ -92,11 +92,13 @@ export function ImageViewer({
   const [triangles, setTriangles] = useState<number | null>(null);
   const [meshGeneration, setMeshGeneration] = useState(meshFiles?.glb ?? "");
   const [shownSrc, setShownSrc] = useState(src);
-  const [comparing, setComparing] = useState(() => previousSrc !== null || versionIndex > 0);
+  const [comparing, setComparing] = useState(
+    () => versionIndex > 0 || (count <= 1 && previousSrc !== null),
+  );
 
   if (src !== shownSrc) {
     setShownSrc(src);
-    setComparing(versionIndex > 0 || previousSrc !== null);
+    setComparing(versionIndex > 0 || (count <= 1 && previousSrc !== null));
   }
 
   const shownMesh = meshFiles?.optimizedGlb || meshFiles?.glb || "";
@@ -109,7 +111,7 @@ export function ImageViewer({
   }
   const viewingMesh = meshFiles !== null && showMesh;
   const previousVersion = versionIndex > 0 ? versions[versionIndex - 1] : undefined;
-  const otherSrc = previousVersion?.src ?? (previousSrc || null);
+  const otherSrc = previousVersion?.src ?? (count > 1 ? null : previousSrc || null);
   const compareSrc = comparing && !generating ? otherSrc : null;
   const canCompare = Boolean(otherSrc);
   const meshAddress = viewingMesh ? meshUrl(shownMesh) : null;
