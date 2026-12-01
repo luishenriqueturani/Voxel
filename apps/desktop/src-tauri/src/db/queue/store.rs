@@ -51,7 +51,8 @@ impl Database {
                 let template_id = item.template_id.as_deref().or(flow.template_id.as_deref());
                 let template =
                     template_id.and_then(|id| templates.iter().find(|entry| entry.id == id));
-                let resolved = resolve_item(item, template, flow.output_dir.as_deref());
+                let resolved =
+                    resolve_item(item, template, flow.output_dir.as_deref(), &flow.loras);
                 let payload = serde_json::to_string(&resolved)
                     .map_err(|_| DbError::Invalid("item de fila inválido"))?;
                 let index =
@@ -423,6 +424,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: flow_items(),
             })
             .unwrap();
@@ -466,6 +468,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: flow_items(),
             })
             .unwrap();
@@ -492,6 +495,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: vec![],
             })
             .unwrap();
@@ -511,6 +515,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: flow_items(),
             })
             .unwrap();
@@ -545,6 +550,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: vec![FlowItem {
                     id: "a".to_owned(),
                     prompt: "ferreiro".to_owned(),
@@ -574,6 +580,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: Some("/tmp/voxel-saida".to_owned()),
+                loras: Vec::new(),
                 items: flow_items(),
             })
             .unwrap();

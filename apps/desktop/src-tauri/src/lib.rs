@@ -12,6 +12,7 @@ mod history;
 mod image_job;
 mod inhibit;
 mod live_job;
+mod lora;
 mod menu;
 mod mesh;
 mod models;

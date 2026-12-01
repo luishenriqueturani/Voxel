@@ -43,6 +43,8 @@ pub struct FlowOverrides {
     pub seed: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub postprocess: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loras: Option<Vec<crate::lora::LoraPick>>,
 }
 
 /// Um item da lista do fluxo.
@@ -68,6 +70,8 @@ pub struct FlowDraft {
     pub path: Option<String>,
     #[serde(rename = "outputDir", default)]
     pub output_dir: Option<String>,
+    #[serde(default)]
+    pub loras: Vec<crate::lora::LoraPick>,
     pub items: Vec<FlowItem>,
 }
 
@@ -82,6 +86,8 @@ pub struct FlowDocument {
     pub path: Option<String>,
     #[serde(rename = "outputDir", default)]
     pub output_dir: Option<String>,
+    #[serde(default)]
+    pub loras: Vec<crate::lora::LoraPick>,
     pub items: Vec<FlowItem>,
 }
 
@@ -93,6 +99,8 @@ struct FlowFile {
     template_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    loras: Vec<crate::lora::LoraPick>,
     items: Vec<FlowFileItem>,
 }
 
@@ -125,7 +133,7 @@ impl Database {
     pub fn list_flows(&self) -> Result<Vec<FlowDocument>, DbError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, name, template_id, path, output_dir FROM flows ORDER BY name COLLATE NOCASE, id",
+            "SELECT id, name, template_id, path, output_dir, loras FROM flows ORDER BY name COLLATE NOCASE, id",
         )?;
         let rows = statement.query_map([], |row| {
             Ok((
@@ -134,6 +142,7 @@ impl Database {
                 row.get::<_, Option<String>>(2)?,
                 row.get::<_, Option<String>>(3)?,
                 row.get::<_, Option<String>>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })?;
         let headers = rows.collect::<Result<Vec<_>, _>>()?;
@@ -141,14 +150,17 @@ impl Database {
         let mut grouped = load_items(&connection)?;
         Ok(headers
             .into_iter()
-            .map(|(id, name, template_id, path, output_dir)| FlowDocument {
-                items: grouped.remove(&id).unwrap_or_default(),
-                id,
-                name,
-                template_id,
-                path,
-                output_dir,
-            })
+            .map(
+                |(id, name, template_id, path, output_dir, loras)| FlowDocument {
+                    items: grouped.remove(&id).unwrap_or_default(),
+                    id,
+                    name,
+                    template_id,
+                    path,
+                    output_dir,
+                    loras: crate::lora::from_json(&loras),
+                },
+            )
             .collect())
     }
 
@@ -165,6 +177,7 @@ impl Database {
             template_id: draft.template_id,
             path: draft.path,
             output_dir: draft.output_dir,
+            loras: draft.loras,
             items: draft.items,
         };
         self.write_flow(&document, true)?;
@@ -184,6 +197,7 @@ impl Database {
             template_id: draft.template_id,
             path: draft.path,
             output_dir: draft.output_dir,
+            loras: draft.loras,
             items: draft.items,
         };
         self.write_flow(&document, false)?;
@@ -254,6 +268,7 @@ impl Database {
                 template_id: document.template_id,
                 path: Some(stored),
                 output_dir: document.output_dir,
+                loras: document.loras,
                 items: document.items,
             },
         )
@@ -273,23 +288,26 @@ impl Database {
         let connection = self.lock()?;
         let transaction = connection.unchecked_transaction()?;
         let now = utc_timestamp(unix_now());
+        let loras =
+            crate::lora::to_json(&document.loras).map_err(|_| DbError::Invalid("LoRA inválido"))?;
         if insert {
             transaction.execute(
-                "INSERT INTO flows (id, name, template_id, path, output_dir, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+                "INSERT INTO flows (id, name, template_id, path, output_dir, loras, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
                 params![
                     document.id,
                     document.name,
                     document.template_id,
                     document.path,
                     document.output_dir,
+                    loras,
                     now
                 ],
             )?;
         } else {
             let changed = transaction.execute(
                 "UPDATE flows
-                 SET name = ?2, template_id = ?3, path = ?4, output_dir = ?5, updated_at = ?6
+                 SET name = ?2, template_id = ?3, path = ?4, output_dir = ?5, loras = ?6, updated_at = ?7
                  WHERE id = ?1",
                 params![
                     document.id,
@@ -297,6 +315,7 @@ impl Database {
                     document.template_id,
                     document.path,
                     document.output_dir,
+                    loras,
                     now
                 ],
             )?;
@@ -374,6 +393,7 @@ fn parse_flow_file(text: &str) -> Result<FlowDraft, DbError> {
         template_id: file.template_id.clone(),
         path: None,
         output_dir: file.output_dir,
+        loras: file.loras,
         items: file
             .items
             .into_iter()
@@ -399,6 +419,7 @@ fn serialize_flow_file(document: &FlowDocument) -> Result<String, DbError> {
         name: document.name.clone(),
         template_id: document.template_id.clone(),
         output_dir: document.output_dir.clone(),
+        loras: document.loras.clone(),
         items: document
             .items
             .iter()
@@ -455,6 +476,7 @@ fn checked(draft: &FlowDraft) -> Result<FlowDraft, DbError> {
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(ToOwned::to_owned),
+        loras: crate::lora::inherit(Some(&draft.loras), &[]),
         items,
     })
 }
@@ -509,7 +531,11 @@ fn checked_overrides(overrides: &FlowOverrides) -> Result<FlowOverrides, DbError
     {
         return Err(DbError::Invalid("seed inválida"));
     }
-    Ok(overrides.clone())
+    let mut checked = overrides.clone();
+    if let Some(loras) = checked.loras.as_mut() {
+        *loras = crate::lora::inherit(Some(loras), &[]);
+    }
+    Ok(checked)
 }
 
 fn parse_mesh(value: &str) -> Result<MeshMode, DbError> {

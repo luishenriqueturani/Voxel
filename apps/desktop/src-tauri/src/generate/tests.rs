@@ -63,6 +63,7 @@ fn a_proporcao_entra_na_grade_de_64() {
         backend: String::new(),
         family: String::new(),
         output_dir: None,
+        loras: Vec::new(),
     };
     assert_eq!(
         super::output_root_of(&request),

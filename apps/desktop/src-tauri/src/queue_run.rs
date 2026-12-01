@@ -91,6 +91,7 @@ impl QueueExecutor for LiveExecutor<'_> {
                 backend: String::new(),
                 family: String::new(),
                 output_dir: resolved.output_dir.clone(),
+                loras: resolved.loras.clone(),
             },
         )?;
         Ok(image
@@ -460,6 +461,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: items(),
             })
             .unwrap();

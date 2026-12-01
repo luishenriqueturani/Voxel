@@ -11,11 +11,13 @@ import {
   outputOf,
   resolveItem,
 } from "../../lib/flow";
+import { inheritLoras, type LoraPick } from "../../lib/lora";
 import { extraNegative } from "../../lib/templatePrompt";
 import type { PromptTemplate } from "../../native/templates";
 import { Button } from "../ui/button";
 import { Select } from "../ui/select";
 import { CfgField } from "./CfgField";
+import { LoraFields, type LoraOption } from "./LoraFields";
 import { ASPECTS, type AspectRatio, frameSize } from "./PromptPanel";
 import { PromptTemplateSelect } from "./PromptTemplateSelect";
 
@@ -28,6 +30,8 @@ type FlowItemCardProps = {
   templates: PromptTemplate[];
   imageModels: PanelModel[];
   meshModels: PanelModel[];
+  loraOptions: readonly LoraOption[];
+  flowLoras: readonly LoraPick[];
   onChange: (item: FlowItem) => void;
   onMove: (from: number, to: number) => void;
   onRemove: () => void;
@@ -51,6 +55,8 @@ export function FlowItemCard({
   templates,
   imageModels,
   meshModels,
+  loraOptions,
+  flowLoras,
   onChange,
   onMove,
   onRemove,
@@ -162,6 +168,17 @@ export function FlowItemCard({
           </label>
         </div>
       </fieldset>
+      <LoraFields
+        options={loraOptions}
+        value={inheritLoras(item.overrides.loras, flowLoras)}
+        inherited={item.overrides.loras === undefined}
+        onChange={(loras) => patch({ ...item.overrides, loras })}
+        onInherit={() => {
+          const next = { ...item.overrides };
+          delete next.loras;
+          patch(next);
+        }}
+      />
       {mode === "2d" ? (
         <ImageFields
           item={item}

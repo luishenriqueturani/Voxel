@@ -12,7 +12,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 pub use header::{bare_diffusion, is_flux, is_lora, is_qwen_image};
-pub use shared::{extend_lora, find_qwen_base, prompt_with_lora};
+pub use shared::{bind_loras, find_qwen_base};
 
 /// Partes que o `sd-cli` abre em separado.
 #[derive(Debug, Clone, PartialEq, Eq)]

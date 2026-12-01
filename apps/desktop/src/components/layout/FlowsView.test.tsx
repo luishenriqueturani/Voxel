@@ -71,6 +71,7 @@ vi.mock("../../native/flows", () => ({
       templateId: null,
       path: "/tmp/vila.json",
       outputDir: null,
+      loras: [],
       items: [
         {
           id: "i1",
@@ -220,6 +221,7 @@ describe("editor de fluxos", () => {
         templateId: null,
         path: null,
         outputDir: null,
+        loras: [],
         items: [blankItem("a")],
       },
     ];

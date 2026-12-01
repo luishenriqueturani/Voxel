@@ -143,7 +143,7 @@ pub fn import_model(
         installed: true,
         catalog: false,
         seal: estimate_by_size(info.bytes, facts.vram_bytes),
-        kind: import_kind(Some(info.architecture.as_str())),
+        kind: listed_kind(&filename, Some(info.architecture.as_str())),
         architecture: Some(info.architecture),
         path: Some(destination),
     }))
@@ -406,7 +406,7 @@ fn append_extras(
             installed: true,
             catalog: false,
             seal: estimate_by_size(bytes, facts.vram_bytes),
-            kind: import_kind(architecture.as_deref()),
+            kind: listed_kind(&filename, architecture.as_deref()),
             architecture,
             path: Some(path),
         }));
@@ -425,7 +425,7 @@ fn append_packages(
             continue;
         }
         let path = package_store::safe_relative(dir, &stored.open)?;
-        let (architecture, kind) = package_kind(&path);
+        let (architecture, kind) = listed_package(&path);
         listed.push(describe(Entry {
             id: &stored.open,
             name: &stored.name,
@@ -443,17 +443,28 @@ fn append_packages(
     Ok(())
 }
 
-fn package_kind(path: &Path) -> (Option<String>, &'static str) {
+fn listed_package(path: &Path) -> (Option<String>, &'static str) {
     if !path.is_file() {
         return (None, "image");
     }
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
     match inspect_file(path) {
-        Ok(info) => {
-            let kind = import_kind(Some(info.architecture.as_str()));
-            (Some(info.architecture), kind)
-        }
-        Err(_) => (None, "image"),
+        Ok(info) => (
+            Some(info.architecture.clone()),
+            listed_kind(name, Some(info.architecture.as_str())),
+        ),
+        Err(_) => (None, listed_kind(name, None)),
     }
+}
+
+fn listed_kind(filename: &str, architecture: Option<&str>) -> &'static str {
+    if filename.to_ascii_lowercase().contains("lora") {
+        return "lora";
+    }
+    import_kind(architecture)
 }
 
 fn is_weight(path: &Path) -> bool {

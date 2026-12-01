@@ -36,6 +36,7 @@ function isFlow(value: unknown): value is FlowDocument {
     (flow.outputDir === null ||
       flow.outputDir === undefined ||
       typeof flow.outputDir === "string") &&
+    (flow.loras === undefined || Array.isArray(flow.loras)) &&
     Array.isArray(flow.items) &&
     flow.items.every(isItem)
   );
@@ -55,7 +56,7 @@ export async function loadFlows(): Promise<FlowDocument[]> {
 
 export async function createFlow(draft: FlowDraft): Promise<FlowDocument> {
   if (!isTauri()) {
-    const created: FlowDocument = { ...draft, id: localId("flow") };
+    const created: FlowDocument = { ...draft, loras: draft.loras ?? [], id: localId("flow") };
     memory.push(created);
     return created;
   }

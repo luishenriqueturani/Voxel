@@ -123,6 +123,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: vec![FlowItem {
                     id: "a".to_owned(),
                     prompt: "ferreiro".to_owned(),

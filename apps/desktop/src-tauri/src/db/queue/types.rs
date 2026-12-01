@@ -22,6 +22,8 @@ pub struct QueueResolved {
     pub mesh: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_dir: Option<String>,
+    #[serde(default)]
+    pub loras: Vec<crate::lora::LoraPick>,
 }
 
 /// Item da fila, com o progresso e o log se falhou.

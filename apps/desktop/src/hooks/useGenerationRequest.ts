@@ -13,6 +13,7 @@ import { blankEdit, canStartEdit, type EditPayload, generationRequest } from "..
 import { blockIfBadConfig } from "../lib/generationGate";
 import { asGenerationPhase } from "../lib/generationPhase";
 import { applyEditResult } from "../lib/imageVersions";
+import type { LoraPick } from "../lib/lora";
 import {
   type MeshOrigin,
   type MeshPick,
@@ -97,6 +98,7 @@ type GenerationRequestOptions = {
   slides: GalleryImage[];
   slideIndex: number;
   retryRef?: MutableRefObject<SafeRetry | null>;
+  loras?: readonly LoraPick[];
 };
 
 type GenerationActions = {
@@ -199,6 +201,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
     slides,
     slideIndex,
     retryRef,
+    loras = [],
   } = options;
 
   const openPick = useCallback((views: MeshView[], primaryPath: string, prepare: boolean) => {
@@ -338,6 +341,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
                 blankEdit,
                 backend,
                 cfgFamilyFor(modelId) ?? undefined,
+                loras,
               ),
               (progress) => {
                 setFrame((current) => frameFrom(progress, current));
@@ -426,6 +430,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
             edit,
             backend,
             cfgFamilyFor(modelId) ?? undefined,
+            loras,
           ),
           (progress) => {
             setFrame((current) => frameFrom(progress, current));
@@ -512,6 +517,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
       slideIndex,
       slides,
       retryRef,
+      loras,
     ],
   );
 

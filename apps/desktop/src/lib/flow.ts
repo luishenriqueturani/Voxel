@@ -1,3 +1,4 @@
+import { type LoraPick, normalizeLoras } from "./lora";
 import { composeGeneration, type TemplateSource } from "./templatePrompt";
 
 export const FLOW_FILE_VERSION = 1;
@@ -16,6 +17,7 @@ export type FlowOverrides = {
   cfg?: number;
   seed?: string;
   postprocess?: boolean;
+  loras?: LoraPick[];
 };
 
 export type FlowItem = {
@@ -32,6 +34,7 @@ export type FlowDraft = {
   templateId: string | null;
   path: string | null;
   outputDir: string | null;
+  loras: LoraPick[];
   items: FlowItem[];
 };
 
@@ -60,6 +63,7 @@ export type FlowFilePayload = {
   name: string;
   templateId: string | null;
   outputDir?: string | null;
+  loras?: LoraPick[];
   items: FlowItem[];
 };
 
@@ -128,6 +132,7 @@ export function blankFlow(name: string, itemId: string): FlowDraft {
     templateId: null,
     path: null,
     outputDir: null,
+    loras: [],
     items: [blankItem(itemId)],
   };
 }
@@ -173,13 +178,14 @@ export function resolveItem(item: FlowItem, template?: TemplateSource | null): R
 }
 
 export function serializeFlowFile(
-  flow: Pick<FlowDraft, "name" | "templateId" | "outputDir" | "items">,
+  flow: Pick<FlowDraft, "name" | "templateId" | "outputDir" | "loras" | "items">,
 ): string {
   const payload: FlowFilePayload = {
     version: FLOW_FILE_VERSION,
     name: flow.name,
     templateId: flow.templateId,
     outputDir: flow.outputDir,
+    loras: normalizeLoras(flow.loras),
     items: flow.items.map((item) => ({
       id: item.id,
       prompt: item.prompt,
@@ -222,6 +228,7 @@ export function parseFlowFile(text: string): FlowDraft {
     templateId,
     path: null,
     outputDir,
+    loras: readLoras(file.loras) ?? [],
     items: file.items.map((entry, index) => {
       const item = readItem(entry, index);
       if (item.templateId === null && templateId !== null) {
@@ -288,5 +295,34 @@ function readOverrides(value: unknown): FlowOverrides {
   if (typeof raw.postprocess === "boolean") {
     overrides.postprocess = raw.postprocess;
   }
+  if (raw.loras !== undefined) {
+    overrides.loras = readLoras(raw.loras) ?? [];
+  }
   return overrides;
+}
+
+function readLoras(value: unknown): LoraPick[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    throw new Error("LoRA inválido");
+  }
+  return normalizeLoras(
+    value.flatMap((entry) => {
+      if (typeof entry !== "object" || entry === null) {
+        return [];
+      }
+      const row = entry as Record<string, unknown>;
+      if (typeof row.id !== "string") {
+        return [];
+      }
+      return [
+        {
+          id: row.id,
+          strength: typeof row.strength === "number" ? row.strength : 1,
+        },
+      ];
+    }),
+  );
 }

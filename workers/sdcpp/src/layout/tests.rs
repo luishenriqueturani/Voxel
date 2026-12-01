@@ -260,6 +260,24 @@ fn o_lora_usa_o_qwen_ja_instalado() {
 }
 
 #[test]
+fn as_tags_de_estilo_viram_o_nome_do_arquivo() {
+    let root = std::env::temp_dir().join(format!("voxel-lora-tag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let file = root.join("estilo.safetensors");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(&file, b"peso").unwrap();
+    let mut args = Vec::new();
+    let prompt = super::shared::bind_loras(
+        &mut args,
+        std::path::Path::new("/tmp/v1-5.safetensors"),
+        &format!("<lora:{}:0.8> um gato", file.display()),
+    );
+    assert_eq!(prompt, "<lora:estilo:0.8> um gato");
+    assert!(args.iter().any(|arg| arg == "--lora-model-dir"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn o_gguf_qwen_empresta_vae_e_llm_de_outro_pacote() {
     let root = std::env::temp_dir().join(format!("voxel-qwen-emprestimo-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

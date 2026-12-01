@@ -9,6 +9,7 @@ import {
   type FlowMenuCommand,
   moveItem,
 } from "../../lib/flow";
+import { selectableLoras } from "../../lib/lora";
 import { selectableMeshModels, selectableModels } from "../../lib/modelChoice";
 import {
   createFlow,
@@ -28,6 +29,7 @@ import { Button } from "../ui/button";
 import { ExtraViewHeader } from "./ExtraViewHeader";
 import { FlowItemCard } from "./FlowItemCard";
 import { FlowPreview } from "./FlowPreview";
+import { LoraFields } from "./LoraFields";
 
 type FlowsViewProps = {
   onBack: () => void;
@@ -45,6 +47,7 @@ function draftOf(flow: FlowDocument): FlowDraft {
     templateId: flow.templateId,
     path: flow.path,
     outputDir: flow.outputDir ?? null,
+    loras: flow.loras ?? [],
     items: flow.items,
   };
 }
@@ -57,6 +60,7 @@ export function FlowsView({ onBack, onHome, command, library = [] }: FlowsViewPr
   const { t } = useTranslation();
   const imageModels = selectableModels(library, t("panel.unknownArchitecture"));
   const meshModels = selectableMeshModels(library);
+  const loraOptions = selectableLoras(library);
   const [flows, setFlows] = useState<FlowDocument[]>([]);
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -263,6 +267,11 @@ export function FlowsView({ onBack, onHome, command, library = [] }: FlowsViewPr
                 )}
               </div>
             </div>
+            <LoraFields
+              options={loraOptions}
+              value={selected.loras ?? []}
+              onChange={(loras) => void persist({ ...selected, loras })}
+            />
             {selected.path !== null ? (
               <p className="text-sm text-zinc-500">{t("flows.savedTo", { path: selected.path })}</p>
             ) : null}
@@ -286,6 +295,8 @@ export function FlowsView({ onBack, onHome, command, library = [] }: FlowsViewPr
                     templates={templates}
                     imageModels={imageModels}
                     meshModels={meshModels}
+                    loraOptions={loraOptions}
+                    flowLoras={selected.loras ?? []}
                     onChange={(nextItem) => {
                       const current = selectedRef.current;
                       if (current === null) {

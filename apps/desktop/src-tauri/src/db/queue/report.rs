@@ -141,6 +141,7 @@ mod tests {
                 count: 1,
                 mesh: mesh.to_owned(),
                 output_dir: None,
+                loras: Vec::new(),
             },
             error_log: None,
             error_summary: None,

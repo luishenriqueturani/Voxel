@@ -49,6 +49,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 12,
         sql: include_str!("../migrations/012_flow_output.sql"),
     },
+    Migration {
+        version: 13,
+        sql: include_str!("../migrations/013_flow_loras.sql"),
+    },
 ];
 
 struct Migration {
@@ -173,14 +177,14 @@ mod tests {
         let database = migrated();
         database
             .apply_one(&Migration {
-                version: 12,
+                version: 14,
                 sql: "SELECT 1;",
             })
             .unwrap();
 
         assert!(matches!(
             database.migrate(),
-            Err(DbError::NewerThanApp { version: 12 })
+            Err(DbError::NewerThanApp { version: 14 })
         ));
     }
 
@@ -208,7 +212,7 @@ mod tests {
         let database = migrated();
         database
             .apply_one(&Migration {
-                version: 13,
+                version: 15,
                 sql: "SELECT 1;",
             })
             .unwrap();
@@ -216,8 +220,8 @@ mod tests {
         assert!(matches!(
             database.current_version(),
             Err(DbError::Gap {
-                expected: 12,
-                found: 13
+                expected: 14,
+                found: 15
             })
         ));
     }

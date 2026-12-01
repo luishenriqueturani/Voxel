@@ -1,0 +1,70 @@
+export type LoraPick = {
+  id: string;
+  strength: number;
+};
+
+export const LORA_MAX = 4;
+export const LORA_STRENGTH_DEFAULT = 1;
+
+type LoraSource = {
+  id: string;
+  name: string;
+  filename?: string;
+  kind?: string;
+  installed?: boolean;
+};
+
+export function clampLoraStrength(value: number): number {
+  if (!Number.isFinite(value)) {
+    return LORA_STRENGTH_DEFAULT;
+  }
+  return Math.min(2, Math.max(0, Math.round(value * 20) / 20));
+}
+
+export function isLoraFile(model: LoraSource): boolean {
+  const haystack =
+    `${model.id} ${model.filename ?? ""} ${model.name} ${model.kind ?? ""}`.toLocaleLowerCase();
+  return haystack.includes("lora");
+}
+
+export function selectableLoras(library: readonly LoraSource[]): { id: string; name: string }[] {
+  return library
+    .filter((model) => model.installed !== false && isLoraFile(model))
+    .map((model) => ({ id: model.id, name: model.name }));
+}
+
+export function normalizeLoras(picks: readonly LoraPick[] | undefined): LoraPick[] {
+  if (picks === undefined) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const next: LoraPick[] = [];
+  for (const pick of picks) {
+    if (pick.id.trim() === "" || seen.has(pick.id)) {
+      continue;
+    }
+    seen.add(pick.id);
+    next.push({ id: pick.id, strength: clampLoraStrength(pick.strength) });
+    if (next.length >= LORA_MAX) {
+      break;
+    }
+  }
+  return next;
+}
+
+export function inheritLoras(
+  itemLoras: readonly LoraPick[] | undefined,
+  flowLoras: readonly LoraPick[] | undefined,
+): LoraPick[] {
+  if (itemLoras !== undefined) {
+    return normalizeLoras(itemLoras);
+  }
+  return normalizeLoras(flowLoras);
+}
+
+export function addLora(picks: readonly LoraPick[], id: string): LoraPick[] {
+  if (id.trim() === "") {
+    return normalizeLoras(picks);
+  }
+  return normalizeLoras([...picks, { id, strength: LORA_STRENGTH_DEFAULT }]);
+}

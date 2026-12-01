@@ -23,6 +23,7 @@ import { usePythonEnvironment } from "./hooks/usePythonEnvironment";
 import { useSetupSession } from "./hooks/useSetupSession";
 import { blankEdit } from "./lib/edit";
 import { type FlowMenuCommand, IDLE_FLOW_COMMAND } from "./lib/flow";
+import { type LoraPick, selectableLoras } from "./lib/lora";
 import { applyTheme, LANGUAGE_KEY, resolveTheme, type Theme } from "./lib/preferences";
 import { actionOf, applySafeRetry, canSafeRetry, type SafeRetry } from "./lib/safeRetry";
 import { prefersDark, SUMMARY_KEYS } from "./lib/shell";
@@ -54,6 +55,7 @@ export default function App() {
     resolveTheme(localStorage.getItem("voxel.theme"), prefersDark()),
   );
   const [prompt, setPrompt] = useState("");
+  const [loras, setLoras] = useState<LoraPick[]>([]);
   const [negativePrompt, setNegativePrompt] = useState("");
   const [outputMode, setOutputMode] = useState<OutputMode>("2d");
   const [waitingEnvironment, setWaitingEnvironment] = useState(false);
@@ -202,6 +204,7 @@ export default function App() {
     slides,
     slideIndex,
     retryRef,
+    loras,
   });
   useGenerateShortcut(requestGeneration);
   useMeshDrop(addMeshPaths);
@@ -399,6 +402,9 @@ export default function App() {
             models={panel.models}
             modelId={panel.modelId}
             onModelChange={panel.onModelChange}
+            loraOptions={selectableLoras(library)}
+            loras={loras}
+            onLorasChange={setLoras}
             params={params}
             onParamsChange={setParams}
             imageBackend={imageBackend}

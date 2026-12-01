@@ -69,6 +69,7 @@ describe("fluxo", () => {
       name: "NPCs da vila",
       templateId: null,
       outputDir: "/tmp/voxel-saida",
+      loras: [{ id: "estilo", strength: 0.8 }],
       items: [
         {
           id: "i1",
@@ -84,6 +85,7 @@ describe("fluxo", () => {
     const parsed = parseFlowFile(text);
     expect(parsed.name).toBe("NPCs da vila");
     expect(parsed.outputDir).toBe("/tmp/voxel-saida");
+    expect(parsed.loras).toEqual([{ id: "estilo", strength: 0.8 }]);
     expect(parsed.items).toEqual([
       {
         id: "i1",

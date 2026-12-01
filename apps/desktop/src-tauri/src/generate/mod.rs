@@ -62,6 +62,8 @@ pub struct GenerateRequest {
     pub family: String,
     #[serde(default)]
     pub output_dir: Option<String>,
+    #[serde(default)]
+    pub loras: Vec<crate::lora::LoraPick>,
 }
 
 fn default_strength() -> f64 {
@@ -174,12 +176,12 @@ pub fn generate(
         choice.current.as_str()
     };
     let bins = discover();
-    let model = resolve_model(
-        &crate::models::libraries(paths, database),
-        &request.model_id,
-        &bins,
-    )?;
+    let folders = crate::models::libraries(paths, database);
+    let model = resolve_model(&folders, &request.model_id, &bins)?;
     config::refuse(&model, &request.family, backend, &bins)?;
+    let adapters = crate::lora::resolve(&folders, &request.loras, &bins)?;
+    let mut tagged = request.clone();
+    tagged.prompt = crate::lora::tagged_prompt(&request.prompt, &model, &adapters);
     let mut cfg_request = request.clone();
     if let Some(found) = family_of(&model) {
         found.as_str().clone_into(&mut cfg_request.family);
@@ -190,6 +192,7 @@ pub fn generate(
         database,
         paths,
         request,
+        tagged: &tagged,
         model: &model,
         limits: &limits,
     };
@@ -223,6 +226,7 @@ struct RenderCtx<'a> {
     database: &'a Database,
     paths: &'a AppPaths,
     request: &'a GenerateRequest,
+    tagged: &'a GenerateRequest,
     model: &'a Path,
     limits: &'a Limits,
 }
@@ -286,7 +290,7 @@ impl RenderCtx<'_> {
             match render_one(
                 self.app,
                 worker,
-                self.request,
+                self.tagged,
                 self.limits,
                 &output,
                 image_seed,

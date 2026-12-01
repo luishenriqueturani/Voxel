@@ -244,10 +244,10 @@ pub fn image_args(
 ) -> Vec<String> {
     let mut args = Vec::new();
     crate::layout::extend_model(&mut args, model);
-    crate::layout::extend_lora(&mut args, model);
+    let prompt = crate::layout::bind_loras(&mut args, model, &job.prompt);
     args.extend([
         "-p".to_owned(),
-        crate::layout::prompt_with_lora(model, &job.prompt),
+        prompt,
         "-o".to_owned(),
         output.display().to_string(),
         "--preview".to_owned(),

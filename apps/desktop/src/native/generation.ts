@@ -71,6 +71,7 @@ export type GenerationRequest = {
   maskPng?: string | null;
   backend?: string;
   family?: string;
+  loras?: { id: string; strength: number }[];
 };
 
 export type ModelCheck = {

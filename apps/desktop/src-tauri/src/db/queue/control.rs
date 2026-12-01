@@ -214,6 +214,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: items(),
             })
             .unwrap();
@@ -317,6 +318,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: other_items(),
             })
             .unwrap();
@@ -338,6 +340,7 @@ mod tests {
                 template_id: None,
                 path: None,
                 output_dir: None,
+                loras: Vec::new(),
                 items: other_items(),
             })
             .unwrap();

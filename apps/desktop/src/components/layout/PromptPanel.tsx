@@ -4,6 +4,7 @@ import { type DragEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useCfgFamily } from "../../lib/cfgFamily";
 import type { EditMode, UpscaleScale, UpscaleStyle } from "../../lib/edit";
+import type { LoraPick } from "../../lib/lora";
 import { imagePaths } from "../../lib/mesh";
 import type { MeshOrigin } from "../../lib/meshViews";
 import type { GenerationParams, OutputMode, PanelModel } from "../../lib/promptParams";
@@ -12,6 +13,7 @@ import { Button } from "../ui/button";
 import { ChoiceBlock, ChoiceGroup } from "../ui/choice";
 import { Select } from "../ui/select";
 import { EditControls, editReady } from "./EditControls";
+import { LoraFields, type LoraOption } from "./LoraFields";
 import { MeshOptimizeFields } from "./MeshOptimizeFields";
 import { fieldClass, ModelSettings } from "./PromptSettings";
 import { RecentPrompts } from "./RecentPrompts";
@@ -68,6 +70,9 @@ type PromptPanelProps = {
   onEditPreset?: () => void;
   onCancel?: () => void;
   onImageDrop?: (paths: string[]) => void;
+  loraOptions?: readonly LoraOption[];
+  loras?: readonly LoraPick[];
+  onLorasChange?: (value: LoraPick[]) => void;
 };
 
 function ignoreHistoryError(_error: unknown) {
@@ -95,6 +100,10 @@ function ignoreCancel() {
 }
 
 function ignorePreset() {
+  return undefined;
+}
+
+function ignoreLoras(_value: LoraPick[]) {
   return undefined;
 }
 
@@ -155,6 +164,9 @@ export function PromptPanel({
   onEditPreset = ignorePreset,
   onCancel = ignoreCancel,
   onImageDrop,
+  loraOptions = [],
+  loras = [],
+  onLorasChange = ignoreLoras,
 }: PromptPanelProps) {
   const cfgFamily = useCfgFamily(modelId);
   const { t } = useTranslation();
@@ -185,7 +197,7 @@ export function PromptPanel({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: soltar arquivo não é um controle clicável
     <div
-      className="flex min-h-min flex-1 flex-col gap-3 p-3"
+      className="flex min-h-min min-w-0 flex-1 flex-col gap-3 p-3"
       onDragOver={(event) => {
         if (onImageDrop) {
           event.preventDefault();
@@ -314,6 +326,10 @@ export function PromptPanel({
             </Popover.Portal>
           </Popover.Root>
         </div>
+
+        {outputMode === "2d" ? (
+          <LoraFields options={loraOptions} value={loras} onChange={onLorasChange} />
+        ) : null}
 
         {outputMode === "2d" ? (
           <EditControls

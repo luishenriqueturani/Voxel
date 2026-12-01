@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeshPaths } from "../../hooks/useGenerationRequest";
 import type { EditMode, EditPayload, UpscaleScale, UpscaleStyle } from "../../lib/edit";
+import type { LoraPick } from "../../lib/lora";
 import type { MeshOrigin, MeshPick, MeshView } from "../../lib/meshViews";
 import {
   explicitBackend,
@@ -32,6 +33,7 @@ import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/button";
 import { GalleryView } from "./GalleryView";
 import { ImageViewer } from "./ImageViewer";
+import type { LoraOption } from "./LoraFields";
 import { MaskEditor } from "./MaskEditor";
 import { MeshViewPicker } from "./MeshViewPicker";
 import { ModelPresetDialog } from "./ModelPresetDialog";
@@ -39,26 +41,6 @@ import { type GenerationParams, type OutputMode, PromptPanel } from "./PromptPan
 import { PromptTemplateSelect } from "./PromptTemplateSelect";
 
 type WorkspaceModel = { id: string; name: string };
-
-function ignoreOrigin(_origin: MeshOrigin) {
-  return undefined;
-}
-
-function ignoreMeshConfirm(_views: MeshView[], _primaryPath: string) {
-  return undefined;
-}
-
-function ignoreMeshCancel() {
-  return undefined;
-}
-
-function ignorePaths(_paths: string[]) {
-  return undefined;
-}
-
-function ignoreTemplate(_id: string) {
-  return undefined;
-}
 
 type WorkspaceViewProps = {
   prompt: string;
@@ -128,6 +110,9 @@ type WorkspaceViewProps = {
   versionIndex?: number;
   onSelectVersion?: (index: number) => void;
   previousSrc?: string | null;
+  loraOptions?: readonly LoraOption[];
+  loras?: readonly LoraPick[];
+  onLorasChange?: (value: LoraPick[]) => void;
 };
 
 export function WorkspaceView({
@@ -137,7 +122,7 @@ export function WorkspaceView({
   onNegativePromptChange,
   templates = [],
   templateId = "",
-  onTemplateChange = ignoreTemplate,
+  onTemplateChange = (_id: string) => undefined,
   models,
   modelId,
   onModelChange,
@@ -148,13 +133,13 @@ export function WorkspaceView({
   outputMode,
   onOutputModeChange,
   meshOrigin = "text",
-  onMeshOriginChange = ignoreOrigin,
+  onMeshOriginChange = (_origin: MeshOrigin) => undefined,
   hasMeshViews = false,
   meshPick = null,
-  onConfirmMesh = ignoreMeshConfirm,
-  onCancelMesh = ignoreMeshCancel,
-  onAddMeshPaths = ignorePaths,
-  onAddCurrentViews = ignoreMeshCancel,
+  onConfirmMesh = (_views: MeshView[], _primaryPath: string) => undefined,
+  onCancelMesh = () => undefined,
+  onAddMeshPaths = (_paths: string[]) => undefined,
+  onAddCurrentViews = () => undefined,
   canAddCurrent = false,
   generating,
   locked,
@@ -190,7 +175,7 @@ export function WorkspaceView({
   onRemoveBackground,
   onSendTo3d,
   onImageDrop,
-  onOpenImage = ignoreMeshCancel,
+  onOpenImage = () => undefined,
   meshFiles = null,
   canUndoEdit = false,
   onUndoEdit,
@@ -198,6 +183,9 @@ export function WorkspaceView({
   versionIndex = 0,
   onSelectVersion,
   previousSrc = null,
+  loraOptions = [],
+  loras = [],
+  onLorasChange = (_value: LoraPick[]) => undefined,
 }: WorkspaceViewProps) {
   const { t } = useTranslation();
   const [showGallery, setShowGallery] = useState(false);
@@ -379,7 +367,7 @@ export function WorkspaceView({
         : null;
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
-      <aside className="flex min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
+      <aside className="flex min-h-0 w-80 min-w-0 shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
         <div className="flex shrink-0 items-center px-3 pt-3">
           <BrandMark size={40} withName />
         </div>
@@ -400,6 +388,9 @@ export function WorkspaceView({
           models={models}
           modelId={modelId}
           onModelChange={onModelChange}
+          loraOptions={loraOptions}
+          loras={loras}
+          onLorasChange={onLorasChange}
           params={params}
           onParamsChange={onParamsChange}
           outputMode={outputMode}

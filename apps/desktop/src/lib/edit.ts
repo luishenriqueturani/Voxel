@@ -1,5 +1,6 @@
 import type { GenerationRequest } from "../native/generation";
 import { clampCfg } from "./cfgRange";
+import { type LoraPick, normalizeLoras } from "./lora";
 
 export type EditMode = "new" | "vary" | "inpaint" | "tile" | "upscale";
 
@@ -83,8 +84,10 @@ export function generationRequest(
   edit: EditPayload,
   backend?: string,
   family?: string,
+  loras?: readonly LoraPick[],
 ): GenerationRequest {
   const image = requestImage(edit);
+  const adapters = normalizeLoras(loras);
   return {
     prompt: promptForEdit(prompt, edit),
     negativePrompt: negativePrompt === "" ? null : negativePrompt,
@@ -101,6 +104,7 @@ export function generationRequest(
     maskPng: edit.mode === "inpaint" ? edit.maskPng : null,
     ...(backend === undefined || backend === "" ? {} : { backend }),
     ...(family === undefined || family === "" ? {} : { family }),
+    ...(adapters.length === 0 ? {} : { loras: adapters }),
   };
 }
 

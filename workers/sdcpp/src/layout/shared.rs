@@ -111,6 +111,7 @@ pub fn prompt_with_lora(model: &Path, prompt: &str) -> String {
 }
 
 /// Pasta do adaptador para o `sd-cli` achar o arquivo citado no prompt.
+#[cfg(test)]
 pub fn extend_lora(args: &mut Vec<String>, model: &Path) {
     if !super::is_lora(model) {
         return;
@@ -120,6 +121,108 @@ pub fn extend_lora(args: &mut Vec<String>, model: &Path) {
     };
     args.push("--lora-model-dir".to_owned());
     args.push(dir.display().to_string());
+}
+
+/// Reescreve tags `<lora:caminho:força>` para o nome do arquivo e aponta `--lora-model-dir`.
+#[must_use]
+pub fn bind_loras(args: &mut Vec<String>, model: &Path, prompt: &str) -> String {
+    let tagged = prompt_with_lora(model, prompt);
+    let (rewritten, mut files) = rewrite_lora_tags(&tagged);
+    if super::is_lora(model) {
+        files.push(model.to_path_buf());
+    }
+    files.sort();
+    files.dedup();
+    strip_lora_dir(args);
+    if let Some(dir) = lora_bind_dir(&files) {
+        args.push("--lora-model-dir".to_owned());
+        args.push(dir.display().to_string());
+    }
+    rewritten
+}
+
+fn rewrite_lora_tags(prompt: &str) -> (String, Vec<PathBuf>) {
+    let mut out = String::new();
+    let mut files = Vec::new();
+    let mut rest = prompt;
+    while let Some(start) = rest.find("<lora:") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + "<lora:".len()..];
+        let Some(end) = after.find('>') else {
+            out.push_str("<lora:");
+            out.push_str(after);
+            return (out, files);
+        };
+        let body = &after[..end];
+        rest = &after[end + 1..];
+        let (name, strength) = split_lora_body(body);
+        let path = PathBuf::from(name);
+        if path.is_absolute() && path.is_file() {
+            files.push(path.clone());
+            let stem = path
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or(name);
+            out.push_str("<lora:");
+            out.push_str(stem);
+            out.push(':');
+            out.push_str(strength);
+            out.push('>');
+        } else {
+            out.push_str("<lora:");
+            out.push_str(body);
+            out.push('>');
+        }
+    }
+    out.push_str(rest);
+    (out, files)
+}
+
+fn split_lora_body(body: &str) -> (&str, &str) {
+    match body.rfind(':') {
+        Some(index) if index > 0 => (&body[..index], &body[index + 1..]),
+        _ => (body, "1"),
+    }
+}
+
+fn strip_lora_dir(args: &mut Vec<String>) {
+    let mut index = 0;
+    while index < args.len() {
+        if args[index] == "--lora-model-dir" {
+            args.remove(index);
+            if index < args.len() {
+                args.remove(index);
+            }
+            continue;
+        }
+        index += 1;
+    }
+}
+
+fn lora_bind_dir(files: &[PathBuf]) -> Option<PathBuf> {
+    if files.is_empty() {
+        return None;
+    }
+    let mut parents: Vec<PathBuf> = files
+        .iter()
+        .filter_map(|path| path.parent().map(Path::to_path_buf))
+        .collect();
+    parents.sort();
+    parents.dedup();
+    if parents.len() == 1 {
+        return parents.into_iter().next();
+    }
+    let stage = std::env::temp_dir().join("voxel-lora-bind");
+    let _ = std::fs::create_dir_all(&stage);
+    for file in files {
+        let Some(name) = file.file_name() else {
+            continue;
+        };
+        let dest = stage.join(name);
+        let _ = std::fs::remove_file(&dest);
+        let _ = std::os::unix::fs::symlink(file, dest);
+    }
+    Some(stage)
 }
 
 fn is_qwen_pipeline(dir: &Path) -> bool {

@@ -6,6 +6,7 @@ fn aldeia() -> FlowDraft {
         template_id: None,
         path: None,
         output_dir: None,
+        loras: Vec::new(),
         items: vec![
             FlowItem {
                 id: "i1".to_owned(),
@@ -90,6 +91,25 @@ fn guarda_a_pasta_de_saida() {
         database.list_flows().unwrap()[0].output_dir.as_deref(),
         Some("/tmp/voxel-saida")
     );
+}
+
+#[test]
+fn guarda_os_loras_e_herda_nos_itens() {
+    let database = Database::open_in_memory().unwrap();
+    database.migrate().unwrap();
+    let mut draft = aldeia();
+    draft.loras = vec![crate::lora::LoraPick {
+        id: "estilo".to_owned(),
+        strength: 0.8,
+    }];
+    draft.items[0].overrides.loras = Some(Vec::new());
+    let created = database.create_flow(&draft).unwrap();
+    assert_eq!(created.loras[0].id, "estilo");
+    let listed = database.list_flows().unwrap();
+    assert!((listed[0].loras[0].strength - 0.8).abs() < f64::EPSILON);
+    let job = database.enqueue_flow(&created.id).unwrap();
+    assert!(job.items[0].resolved.loras.is_empty());
+    assert_eq!(job.items[1].resolved.loras[0].id, "estilo");
 }
 
 #[test]

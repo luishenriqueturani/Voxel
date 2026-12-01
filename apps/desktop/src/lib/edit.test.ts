@@ -85,6 +85,18 @@ describe("generationRequest", () => {
 
     const qwen = generationRequest("gato", "", "qwen", params, 3, blankEdit, undefined, "qwen");
     expect(qwen.cfg).toBe(4);
+    const styled = generationRequest(
+      "gato",
+      "",
+      "sd15",
+      params,
+      3,
+      blankEdit,
+      undefined,
+      undefined,
+      [{ id: "estilo", strength: 0.8 }],
+    );
+    expect(styled.loras).toEqual([{ id: "estilo", strength: 0.8 }]);
     expect(
       canStartEdit({
         mode: "upscale",

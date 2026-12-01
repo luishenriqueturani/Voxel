@@ -74,6 +74,7 @@ fn resolve_item(
     item: &FlowItem,
     template: Option<&PromptTemplate>,
     output_dir: Option<&str>,
+    flow_loras: &[crate::lora::LoraPick],
 ) -> QueueResolved {
     let item_negative = item.overrides.negative.clone().unwrap_or_default();
     let (prompt, negative) = match template {
@@ -106,6 +107,7 @@ fn resolve_item(
         count: item.count,
         mesh: mesh_value(item.mesh).to_owned(),
         output_dir: output_dir.map(ToOwned::to_owned),
+        loras: crate::lora::inherit(item.overrides.loras.as_deref(), flow_loras),
     }
 }
 
