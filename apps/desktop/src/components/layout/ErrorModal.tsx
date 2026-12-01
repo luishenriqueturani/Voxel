@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { adviceFromLog, queryFromLog, searchUrl } from "../../lib/errorSearch";
 import { recordDebug } from "../../native/debugReport";
+import {
+  type ErrorOpinion,
+  requestErrorOpinion,
+  type SearchHit,
+  searchError,
+} from "../../native/errorSearch";
 import { openWebUrl } from "../../native/files";
 import { Button } from "../ui/button";
 
@@ -17,6 +23,9 @@ type ErrorModalProps = {
   onClose: () => void;
 };
 
+type SearchStep = "idle" | "confirm" | "copied" | "searching";
+type OpinionStep = "idle" | "confirm" | "working";
+
 export function ErrorModal({
   summary,
   log,
@@ -30,7 +39,11 @@ export function ErrorModal({
 }: ErrorModalProps) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLElement>(null);
-  const [searchStep, setSearchStep] = useState<"idle" | "confirm" | "copied">("idle");
+  const [searchStep, setSearchStep] = useState<SearchStep>("idle");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [canOpinion, setCanOpinion] = useState(false);
+  const [opinionStep, setOpinionStep] = useState<OpinionStep>("idle");
+  const [opinion, setOpinion] = useState<ErrorOpinion | null>(null);
   const advice = adviceFromLog(log);
   const query = queryFromLog(log);
   const canSearch = query !== null;
@@ -39,6 +52,10 @@ export function ErrorModal({
     dialogRef.current?.focus();
     void recordDebug(summary, log);
     setSearchStep("idle");
+    setHits(null);
+    setCanOpinion(false);
+    setOpinionStep("idle");
+    setOpinion(null);
   }, [log, summary]);
 
   useEffect(() => {
@@ -51,7 +68,7 @@ export function ErrorModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  async function openSearch() {
+  async function openBrowser() {
     if (query === null) {
       return;
     }
@@ -66,6 +83,43 @@ export function ErrorModal({
         setSearchStep("idle");
       }
     }
+  }
+
+  async function runSearch() {
+    if (query === null) {
+      return;
+    }
+    setSearchStep("searching");
+    try {
+      const outcome = await searchError(query);
+      if (outcome !== null && outcome.hits.length > 0) {
+        setHits(outcome.hits);
+        setCanOpinion(outcome.canOpinion);
+        setSearchStep("idle");
+        return;
+      }
+    } catch {
+      // Sem rede: nível 0, o navegador do usuário.
+    }
+    await openBrowser();
+  }
+
+  async function runOpinion() {
+    if (hits === null || hits.length === 0) {
+      return;
+    }
+    setOpinionStep("working");
+    try {
+      const next = await requestErrorOpinion(log, hits);
+      if (next !== null) {
+        setOpinion(next);
+        setOpinionStep("idle");
+        return;
+      }
+    } catch {
+      // Sem modelo ou JSON inválido: as fontes continuam visíveis.
+    }
+    setOpinionStep("idle");
   }
 
   return (
@@ -92,6 +146,7 @@ export function ErrorModal({
           {advice === "ok" ? <p>{t("error.configOk")}</p> : null}
           {advice !== null && advice !== "ok" ? <p>{advice}</p> : null}
           {searchStep === "confirm" && query !== null ? <p>{t("error.searchConfirm")}</p> : null}
+          {opinionStep === "confirm" ? <p>{t("error.opinionConfirm")}</p> : null}
         </div>
         <section
           aria-label={t("error.log")}
@@ -101,6 +156,8 @@ export function ErrorModal({
             {log}
           </pre>
         </section>
+        {hits !== null ? <SourceList hits={hits} /> : null}
+        {opinion !== null ? <OpinionCard opinion={opinion} /> : null}
         <div className="flex flex-wrap gap-2">
           <Button onClick={onCopy}>{copied ? t("error.copied") : t("error.copy")}</Button>
           <Button variant="ghost" onClick={onOpenLog}>
@@ -113,19 +170,85 @@ export function ErrorModal({
           {onRestoreRecommended ? (
             <Button onClick={onRestoreRecommended}>{t("error.restore")}</Button>
           ) : null}
-          {canSearch && searchStep !== "confirm" ? (
+          {canSearch && searchStep === "idle" && hits === null ? (
             <Button variant="ghost" onClick={() => setSearchStep("confirm")}>
-              {searchStep === "copied" ? t("error.searchCopied") : t("error.search")}
+              {t("error.search")}
+            </Button>
+          ) : null}
+          {searchStep === "copied" ? (
+            <Button variant="ghost" disabled>
+              {t("error.searchCopied")}
             </Button>
           ) : null}
           {searchStep === "confirm" ? (
-            <Button onClick={() => void openSearch()}>{t("error.searchOpen")}</Button>
+            <Button onClick={() => void runSearch()}>{t("error.searchOpen")}</Button>
           ) : null}
+          {searchStep === "searching" ? <Button disabled>{t("error.searchWorking")}</Button> : null}
+          {canOpinion && hits !== null && opinion === null && opinionStep === "idle" ? (
+            <Button variant="ghost" onClick={() => setOpinionStep("confirm")}>
+              {t("error.opinion")}
+            </Button>
+          ) : null}
+          {opinionStep === "confirm" ? (
+            <Button onClick={() => void runOpinion()}>{t("error.opinionOpen")}</Button>
+          ) : null}
+          {opinionStep === "working" ? <Button disabled>{t("error.opinionWorking")}</Button> : null}
           <Button variant="ghost" onClick={onClose}>
             {t("error.close")}
           </Button>
         </div>
       </section>
     </div>
+  );
+}
+
+function SourceList({ hits }: { hits: SearchHit[] }) {
+  const { t } = useTranslation();
+  return (
+    <section aria-label={t("error.searchSources")} className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">{t("error.searchSources")}</h3>
+      <ul className="flex flex-col gap-1">
+        {hits.map((hit) => (
+          <li key={hit.url}>
+            <button
+              type="button"
+              className="text-left text-sm text-zinc-800 underline dark:text-zinc-200"
+              onClick={() => void openWebUrl(hit.url)}
+            >
+              {hit.title}
+            </button>
+            <p className="text-xs text-zinc-500">{hit.source}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function OpinionCard({ opinion }: { opinion: ErrorOpinion }) {
+  const { t } = useTranslation();
+  const confidenceKey = `error.confidence.${opinion.confianca}`;
+  const confidence = t(confidenceKey);
+  return (
+    <section aria-label={t("error.opinion")} className="flex flex-col gap-1 text-sm">
+      <p>
+        <span className="font-semibold">{t("error.opinionCause")}: </span>
+        {opinion.causa}
+      </p>
+      {opinion.driver !== "" ? (
+        <p>
+          <span className="font-semibold">{t("error.opinionDriver")}: </span>
+          {opinion.driver}
+        </p>
+      ) : null}
+      <p>
+        <span className="font-semibold">{t("error.opinionAction")}: </span>
+        {opinion.acao}
+      </p>
+      <p>
+        <span className="font-semibold">{t("error.opinionConfidence")}: </span>
+        {confidence === confidenceKey ? opinion.confianca : confidence}
+      </p>
+    </section>
   );
 }

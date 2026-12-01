@@ -372,8 +372,8 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 
 - [ ] Rigging automático de personagens (§4.4)
 - [ ] API local / CLI para integração com engines e scripts (§4.4)
-- [ ] Pesquisa de erro no próprio Voxel: buscar na web e listar fontes no modal (§8.4, nível 1)
-- [ ] Parecer local do erro: o GGUF/Ollama da legenda lê os trechos e sugere causa e ação, só com clique e sem prompt/imagem (§8.4, nível 2)
+- [x] Pesquisa de erro no próprio Voxel: buscar na web e listar fontes no modal (§8.4, nível 1)
+- [x] Parecer local do erro: o GGUF/Ollama da legenda lê os trechos e sugere causa e ação, só com clique e sem prompt/imagem (§8.4, nível 2)
 
 ## Backlog
 

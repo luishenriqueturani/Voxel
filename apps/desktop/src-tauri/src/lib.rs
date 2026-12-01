@@ -3,6 +3,8 @@ mod caption;
 mod db;
 mod debug_log;
 mod diagnosis;
+mod error_opinion;
+mod error_search;
 mod flows;
 mod generate;
 mod hardware_change;
@@ -24,6 +26,7 @@ mod queue_run;
 mod setup;
 mod status;
 mod templates;
+mod text_model;
 mod upscale;
 
 use std::collections::HashMap;
@@ -133,6 +136,8 @@ pub fn run() {
             queue::queue_thumbnails,
             queue::queue_preview,
             record_debug,
+            error_search::search_error,
+            error_opinion::error_opinion,
             diagnosis::diagnostic_snapshot
         ])
         .run(tauri::generate_context!())

@@ -76,6 +76,8 @@ fn main() {
             "queue_thumbnails",
             "queue_preview",
             "record_debug",
+            "search_error",
+            "error_opinion",
             "diagnostic_snapshot",
         ]),
     ))
