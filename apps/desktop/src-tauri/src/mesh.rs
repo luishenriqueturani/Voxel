@@ -60,11 +60,13 @@ pub async fn mesh_from_image(
     primary: String,
     optimize: Option<MeshOptimize>,
     model_id: Option<String>,
+    safe: Option<bool>,
 ) -> Result<MeshFiles, String> {
     let paths = paths.inner().clone();
     let model = model_id.unwrap_or_else(|| MESH_MODEL.to_owned());
+    let safe = safe.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
-        from_image(&app, &paths, &views, &primary, optimize, &model)
+        from_image(&app, &paths, &views, &primary, optimize, &model, safe)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -77,13 +79,18 @@ pub(crate) fn from_image(
     primary: &str,
     optimize: Option<MeshOptimize>,
     model_id: &str,
+    safe: bool,
 ) -> Result<MeshFiles, String> {
     let jobs = app.state::<LiveJobs>();
     let _session = jobs.enter();
     if jobs.stopped() {
         return Err("cancelado".to_owned());
     }
-    app.state::<Environment>().wait_ready(app)?;
+    let env = app.state::<Environment>();
+    env.wait_ready(app)?;
+    if safe {
+        env.prefer_safer(paths);
+    }
     let ordered: Vec<PathBuf> = views.iter().map(PathBuf::from).collect();
     let primary_path = PathBuf::from(primary);
     if ordered.is_empty() || !ordered.iter().any(|path| path == &primary_path) {

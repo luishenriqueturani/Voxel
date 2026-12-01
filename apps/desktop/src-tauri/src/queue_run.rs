@@ -115,6 +115,7 @@ impl QueueExecutor for LiveExecutor<'_> {
             image,
             options,
             "triposr",
+            false,
         )?;
         Ok(QueueOutput {
             path: files.glb_path,

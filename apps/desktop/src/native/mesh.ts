@@ -99,10 +99,11 @@ export async function meshFromImage(
   primary: string,
   optimize: MeshOptimize | null = null,
   modelId = "triposr",
+  safe = false,
 ): Promise<MeshResult | null> {
   if (!isTauri()) {
     return null;
   }
-  const value = await invoke("mesh_from_image", { views, primary, optimize, modelId });
+  const value = await invoke("mesh_from_image", { views, primary, optimize, modelId, safe });
   return readMesh(value);
 }

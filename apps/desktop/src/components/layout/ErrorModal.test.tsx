@@ -32,6 +32,9 @@ describe("ErrorModal", () => {
 
     expect(screen.getByRole("dialog", { name: "A geração falhou" })).toBeInTheDocument();
     expect(screen.getByText(props.summary)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Tentar novamente com configuração segura" }),
+    ).not.toBeInTheDocument();
     const log = screen.getByLabelText("Log");
     expect(log).toHaveClass("overflow-auto");
     expect(log).toHaveTextContent("HSA_STATUS_ERROR_INVALID_ISA");
@@ -61,6 +64,16 @@ describe("ErrorModal", () => {
 
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("oferece tentar de novo com configuração segura", async () => {
+    const user = userEvent.setup();
+    const onSafeRetry = vi.fn();
+    render(<ErrorModal {...props} onSafeRetry={onSafeRetry} />);
+    await user.click(
+      screen.getByRole("button", { name: "Tentar novamente com configuração segura" }),
+    );
+    expect(onSafeRetry).toHaveBeenCalledOnce();
   });
 
   it("oferece voltar ao backend recomendado", async () => {

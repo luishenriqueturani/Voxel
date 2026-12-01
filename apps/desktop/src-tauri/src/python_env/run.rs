@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
-use voxel_hardware::{PythonBackend, facts_from, python_fallback};
+use voxel_hardware::{PythonBackend, facts_from, next_python, python_fallback};
 
 use super::PythonProgress;
 use super::plan::{self, Layout, ProcessEnv};
@@ -82,11 +82,22 @@ pub fn install(
     Err(last)
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Marker {
     backend: String,
     torch: String,
     index: String,
+}
+
+pub(crate) fn step_marker(path: &Path) -> Result<Option<String>, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let mut marker: Marker = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let Some(next) = PythonBackend::from_id(&marker.backend).and_then(next_python) else {
+        return Ok(None);
+    };
+    next.id().clone_into(&mut marker.backend);
+    write_marker(path, &marker)?;
+    Ok(Some(marker.backend))
 }
 
 fn preparing(watch: &Watch, received: u64) -> PythonProgress {

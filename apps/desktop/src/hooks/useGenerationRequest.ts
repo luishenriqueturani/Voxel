@@ -22,6 +22,7 @@ import {
   pickForPath,
 } from "../lib/meshViews";
 import { explicitBackend, paramsForRun } from "../lib/modelPreset";
+import type { SafeRetry } from "../lib/safeRetry";
 import {
   type GalleryImage,
   type GenerationProgress,
@@ -95,6 +96,7 @@ type GenerationRequestOptions = {
   imageBackend?: string;
   slides: GalleryImage[];
   slideIndex: number;
+  retryRef?: MutableRefObject<SafeRetry | null>;
 };
 
 type GenerationActions = {
@@ -196,6 +198,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
     imageBackend = "vulkan",
     slides,
     slideIndex,
+    retryRef,
   } = options;
 
   const openPick = useCallback((views: MeshView[], primaryPath: string, prepare: boolean) => {
@@ -218,11 +221,16 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
 
   const showMesh = useCallback(
     async (views: MeshView[], primaryPath: string, seed: number | null) => {
+      const pythonSafe = retryRef?.current?.pythonSafe === true;
+      if (retryRef) {
+        retryRef.current = null;
+      }
       const mesh = await meshFromImage(
         views.map((view) => view.path),
         primaryPath,
         meshOptimize(params),
         meshModelId,
+        pythonSafe,
       );
       if (mesh === null) {
         return;
@@ -238,7 +246,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
         references: mesh.references,
       });
     },
-    [meshModelId, params, setSlideIndex, setSlides],
+    [meshModelId, params, retryRef, setSlideIndex, setSlides],
   );
 
   const confirmMesh = useCallback(
@@ -292,12 +300,17 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
         openPick(views, current, true);
         return;
       }
+      const retry = retryRef?.current;
+      const retryParams = retry?.params ?? params;
+      const backend = retry?.backend ?? backendFor(modelId, onImageBackend);
+      if (retryRef) {
+        retryRef.current = retry?.pythonSafe === true ? { pythonSafe: true } : null;
+      }
       if (outputMode === "3d") {
-        const runParams = paramsForRun(params, modelId);
+        const runParams = paramsForRun(retryParams, modelId);
         if (runParams === null) {
           return;
         }
-        const backend = backendFor(modelId, onImageBackend);
         void (async () => {
           if (await blockIfBadConfig(modelId, backend ?? imageBackend, reportFailure)) {
             return;
@@ -313,7 +326,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
             setSlides([]);
             setSlideIndex(0);
             setFrame(startingFrame());
-            const seed = chosenSeed(params.seed, seedOverride);
+            const seed = chosenSeed(retryParams.seed, seedOverride);
             noteRun(modelId, backend ?? imageBackend, outputMode, "nenhuma", runParams, seed);
             const image = await generateImage(
               generationRequest(
@@ -381,11 +394,10 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
         });
         return;
       }
-      const runParams = paramsForRun(params, modelId);
+      const runParams = paramsForRun(retryParams, modelId);
       if (runParams === null) {
         return;
       }
-      const backend = backendFor(modelId, onImageBackend);
       const editing = edit.mode === "vary" || edit.mode === "inpaint";
       const sourceIndex = slideIndex;
       void (async () => {
@@ -402,7 +414,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
           setSlideIndex(0);
         }
         setFrame(startingFrame());
-        const seed = chosenSeed(params.seed, seedOverride);
+        const seed = chosenSeed(retryParams.seed, seedOverride);
         noteRun(modelId, backend ?? imageBackend, outputMode, edit.mode, runParams, seed);
         await generateImage(
           generationRequest(
@@ -499,6 +511,7 @@ export function useGenerationRequest(options: GenerationRequestOptions): Generat
       openPick,
       slideIndex,
       slides,
+      retryRef,
     ],
   );
 

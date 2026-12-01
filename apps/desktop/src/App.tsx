@@ -24,6 +24,7 @@ import { useSetupSession } from "./hooks/useSetupSession";
 import { blankEdit } from "./lib/edit";
 import { type FlowMenuCommand, IDLE_FLOW_COMMAND } from "./lib/flow";
 import { applyTheme, LANGUAGE_KEY, resolveTheme, type Theme } from "./lib/preferences";
+import { actionOf, applySafeRetry, canSafeRetry, type SafeRetry } from "./lib/safeRetry";
 import { prefersDark, SUMMARY_KEYS } from "./lib/shell";
 import { loadImageBackend, restoreImageBackend, saveImageBackend } from "./native/backend";
 import type { ErrorNotice } from "./native/errors";
@@ -84,6 +85,7 @@ export default function App() {
   const [gallerySignal, setGallerySignal] = useState(0);
   const [viewerSignal, setViewerSignal] = useState(0);
   const settingsReady = useRef(false);
+  const retryRef = useRef<SafeRetry | null>(null);
   const i18nRef = useRef(i18n);
   i18nRef.current = i18n;
   useEffect(() => {
@@ -127,6 +129,7 @@ export default function App() {
       summaryKey: "error.summary.unknown",
       log: error instanceof Error ? error.message : String(error),
       path: "",
+      action: "none",
     });
   }, []);
 
@@ -198,6 +201,7 @@ export default function App() {
     onImageBackend: chooseImageBackend,
     slides,
     slideIndex,
+    retryRef,
   });
   useGenerateShortcut(requestGeneration);
   useMeshDrop(addMeshPaths);
@@ -533,6 +537,26 @@ export default function App() {
                 setNotice(null);
               });
             }}
+            onSafeRetry={
+              canSafeRetry(actionOf(notice))
+                ? () => {
+                    const retry = applySafeRetry(actionOf(notice), {
+                      backend: imageBackend,
+                      params,
+                      outputMode,
+                    });
+                    retryRef.current = retry;
+                    if (retry.params !== undefined) {
+                      setParams(retry.params);
+                    }
+                    if (retry.backend !== undefined) {
+                      chooseImageBackend(retry.backend);
+                    }
+                    setNotice(null);
+                    requestGeneration();
+                  }
+                : undefined
+            }
             onClose={() => setNotice(null)}
           />
         ) : null}

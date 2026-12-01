@@ -63,6 +63,29 @@ pub enum SuggestedAction {
 
 impl SuggestedAction {
     #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::RetryWithoutMiopen => "retry-without-miopen",
+            Self::RetryLighter => "retry-lighter",
+            Self::RestartWithFallback => "restart-with-fallback",
+            Self::ResumeDownload => "resume-download",
+            Self::None => "none",
+        }
+    }
+
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.trim() {
+            "retry-without-miopen" => Some(Self::RetryWithoutMiopen),
+            "retry-lighter" => Some(Self::RetryLighter),
+            "restart-with-fallback" => Some(Self::RestartWithFallback),
+            "resume-download" => Some(Self::ResumeDownload),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::RetryWithoutMiopen => "repetir sem os kernels assembly da MIOpen",
@@ -71,6 +94,14 @@ impl SuggestedAction {
             Self::ResumeDownload => "retomar o download depois",
             Self::None => "nenhuma",
         }
+    }
+
+    #[must_use]
+    pub const fn can_retry(self) -> bool {
+        matches!(
+            self,
+            Self::RetryWithoutMiopen | Self::RetryLighter | Self::RestartWithFallback
+        )
     }
 }
 
@@ -188,6 +219,19 @@ pub fn kind_from_log(text: &str) -> ErrorKind {
     classify(text, signal_from_log(text)).kind
 }
 
+/// Lê a linha `Ação:` do log; se faltar, usa a classificação.
+#[must_use]
+pub fn action_from_log(text: &str) -> SuggestedAction {
+    for line in text.lines() {
+        if let Some(id) = line.strip_prefix("Ação: ")
+            && let Some(action) = SuggestedAction::from_id(id)
+        {
+            return action;
+        }
+    }
+    classify(text, signal_from_log(text)).action
+}
+
 fn signal_from_log(text: &str) -> Option<i32> {
     text.lines()
         .find_map(|line| line.strip_prefix("Sinal: ")?.trim().parse().ok())
@@ -277,6 +321,12 @@ mod tests {
             SuggestedAction::RestartWithFallback.as_str(),
             "reiniciar o worker e aplicar o fallback"
         );
+        assert_eq!(
+            SuggestedAction::RestartWithFallback.id(),
+            "restart-with-fallback"
+        );
+        assert!(SuggestedAction::RetryLighter.can_retry());
+        assert!(!SuggestedAction::ResumeDownload.can_retry());
     }
 
     #[test]
@@ -306,5 +356,9 @@ mod tests {
     #[test]
     fn sem_linha_de_classificacao_volta_a_classificar_o_texto() {
         assert_eq!(kind_from_log("Sinal: 11\nmorreu\n"), ErrorKind::NativeCrash);
+        assert_eq!(
+            action_from_log("Ação: retry-lighter\nSinal: 6\n"),
+            SuggestedAction::RetryLighter
+        );
     }
 }

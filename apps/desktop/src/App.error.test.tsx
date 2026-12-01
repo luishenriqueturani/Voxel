@@ -68,6 +68,30 @@ describe("App com modal de erro", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("não oferece configuração segura em falha de rede", async () => {
+    await show({
+      summaryKey: "error.summary.network",
+      log: "connection reset",
+      path: "/tmp/voxel/erro.log",
+      action: "resume-download",
+    });
+    expect(
+      screen.queryByRole("button", { name: "Tentar novamente com configuração segura" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("tenta de novo com o fallback da classificação", async () => {
+    const user = userEvent.setup();
+    await show({
+      ...kernel,
+      action: "retry-without-miopen",
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Tentar novamente com configuração segura" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("abre o diagnóstico e esconde o modal", async () => {
     const user = userEvent.setup();
     await show(kernel);

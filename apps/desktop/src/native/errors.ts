@@ -7,6 +7,7 @@ export type ErrorNotice = {
   summaryKey: string;
   log: string;
   path: string;
+  action?: string;
 };
 
 export async function listenToErrors(onNotice: (notice: ErrorNotice) => void): Promise<() => void> {

@@ -520,6 +520,7 @@
     "openDiagnosis": "Open diagnostics",
     "close": "Close",
     "restore": "Return to recommended",
+    "retrySafe": "Try again with a safe configuration",
     "dismiss": "Dismiss the message",
     "configOk": "The model configuration was correct.",
     "search": "Search this error",

@@ -23,7 +23,8 @@ mod suggestions;
 pub use compat::{Combination, CompatibilityMemory, Failure};
 pub use defaults::{GenerationDefaults, defaults_for};
 pub use fallback::{
-    BackendFacts, ImageBackend, PythonBackend, facts_from, image_fallback, python_fallback,
+    BackendFacts, ImageBackend, PythonBackend, facts_from, image_fallback, next_python,
+    python_fallback,
 };
 pub use memory::parse_meminfo;
 pub use power::{

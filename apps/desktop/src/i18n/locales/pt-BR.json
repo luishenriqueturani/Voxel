@@ -520,6 +520,7 @@
     "openDiagnosis": "Abrir diagnóstico",
     "close": "Fechar",
     "restore": "Voltar ao recomendado",
+    "retrySafe": "Tentar novamente com configuração segura",
     "dismiss": "Fechar o aviso",
     "configOk": "A configuração do modelo estava certa.",
     "search": "Pesquisar este erro",

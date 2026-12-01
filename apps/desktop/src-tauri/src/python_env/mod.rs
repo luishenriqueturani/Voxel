@@ -138,6 +138,15 @@ impl Environment {
         self.gate.get()
     }
 
+    /// Passa ao próximo backend 3D da ordem de fallback, sem reinstalar o Torch.
+    pub fn prefer_safer(&self, paths: &AppPaths) {
+        self.hydrate(paths);
+        let layout = Layout::new(&paths.data, &paths.cache);
+        if let Ok(Some(backend)) = run::step_marker(&layout.marker) {
+            self.gate.set(PythonProgress::ready(&backend));
+        }
+    }
+
     /// Espera o ambiente. Se a instalação ainda não começou, ela começa agora.
     ///
     /// # Errors

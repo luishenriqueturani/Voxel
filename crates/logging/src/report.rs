@@ -43,6 +43,7 @@ pub struct ErrorNotice {
     pub summary_key: String,
     pub log: String,
     pub path: String,
+    pub action: String,
 }
 
 impl FailureRecord {
@@ -52,6 +53,7 @@ impl FailureRecord {
             summary_key: self.classification.kind.summary_key().to_owned(),
             log: self.log.clone(),
             path: self.path.display().to_string(),
+            action: self.classification.action.id().to_owned(),
         }
     }
 }
@@ -88,7 +90,7 @@ Mensagem: {message}
 Código de saída: {exit_code}
 Sinal: {signal}
 Classificação: {kind}
-Ação sugerida: {action}
+Ação: {action}
 Backend: {backend}
 Modelo: {model}
 Hardware: {hardware}
@@ -99,7 +101,7 @@ Job: {job}
         exit_code = display_optional(input.outcome.exit_code),
         signal = display_optional(input.outcome.signal),
         kind = classification.kind.id(),
-        action = classification.action.as_str(),
+        action = classification.action.id(),
         backend = input.backend,
         model = input.model,
         hardware = input.hardware,
@@ -313,8 +315,10 @@ mod tests {
         let notice = record.notice();
         let json = serde_json::to_value(&notice).unwrap();
         assert_eq!(json["summaryKey"], "error.summary.incompatibleKernel");
+        assert_eq!(json["action"], "retry-without-miopen");
         assert_eq!(json["path"], record.path.display().to_string());
         assert!(json.get("summary_key").is_none());
+        assert!(record.log.contains("Ação: retry-without-miopen"));
 
         std::fs::remove_dir_all(directory).unwrap();
     }

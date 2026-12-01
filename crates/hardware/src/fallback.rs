@@ -129,6 +129,18 @@ pub fn python_fallback(facts: &BackendFacts) -> Vec<PythonBackend> {
     order
 }
 
+/// Próximo backend 3D mais seguro, se ainda houver um.
+#[must_use]
+pub fn next_python(current: PythonBackend) -> Option<PythonBackend> {
+    match current {
+        PythonBackend::RocmNative => Some(PythonBackend::RocmSafeOverride),
+        PythonBackend::Cuda | PythonBackend::RocmSafeOverride | PythonBackend::Xpu => {
+            Some(PythonBackend::Cpu)
+        }
+        PythonBackend::Cpu => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,5 +295,10 @@ mod tests {
             Some(PythonBackend::RocmSafeOverride)
         );
         assert_eq!(PythonBackend::from_id("outro"), None);
+        assert_eq!(
+            next_python(PythonBackend::RocmNative),
+            Some(PythonBackend::RocmSafeOverride)
+        );
+        assert_eq!(next_python(PythonBackend::Cpu), None);
     }
 }

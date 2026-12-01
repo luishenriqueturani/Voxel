@@ -1,7 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { MutableRefObject } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GenerationParams, OutputMode } from "../components/layout/PromptPanel";
 import { blankEdit } from "../lib/edit";
+import type { SafeRetry } from "../lib/safeRetry";
 import type { GalleryImage } from "../native/generation";
 import { generateImage } from "../native/generation";
 import { meshFromImage } from "../native/mesh";
@@ -45,7 +47,10 @@ const noteIntent = vi.fn(() => Promise.resolve());
 const reportFailure = vi.fn();
 const generatingRef = { current: false };
 
-function renderRequest(outputMode: OutputMode = "3d") {
+function renderRequest(
+  outputMode: OutputMode = "3d",
+  retryRef?: MutableRefObject<SafeRetry | null>,
+) {
   return renderHook(() =>
     useGenerationRequest({
       generatingRef,
@@ -71,6 +76,7 @@ function renderRequest(outputMode: OutputMode = "3d") {
       setWaitingEnvironment: vi.fn(),
       slides,
       slideIndex: 0,
+      retryRef,
     }),
   );
 }
@@ -127,10 +133,44 @@ describe("useGenerationRequest", () => {
         "/tmp/frente.png",
         null,
         "triposr",
+        false,
       );
     });
     expect(noteIntent).not.toHaveBeenCalled();
     expect(result.current.meshPick).toBeNull();
+  });
+
+  it("guarda o Python seguro até a malha", async () => {
+    const retryRef = { current: { pythonSafe: true } };
+    const { result } = renderRequest("3d", retryRef);
+
+    act(() => {
+      result.current.request();
+    });
+
+    await waitFor(() => {
+      expect(result.current.meshPick).not.toBeNull();
+    });
+    expect(retryRef.current).toEqual({ pythonSafe: true });
+
+    const main = result.current.meshPick?.views[0];
+    if (main === undefined) {
+      throw new Error("seleção sem vista");
+    }
+    act(() => {
+      result.current.confirmMesh([main], main.path);
+    });
+
+    await waitFor(() => {
+      expect(meshFromImage).toHaveBeenCalledWith(
+        ["/tmp/frente.png"],
+        "/tmp/frente.png",
+        null,
+        "triposr",
+        true,
+      );
+    });
+    expect(retryRef.current).toBeNull();
   });
 
   it("abre a seleção ao enviar para 3D e cancelar não gera malha", () => {
@@ -169,7 +209,13 @@ describe("useGenerationRequest", () => {
 
     await waitFor(() => {
       expect(noteIntent).toHaveBeenCalledWith("send-to-3d");
-      expect(meshFromImage).toHaveBeenCalledWith(["/tmp/c.png"], "/tmp/c.png", null, "triposr");
+      expect(meshFromImage).toHaveBeenCalledWith(
+        ["/tmp/c.png"],
+        "/tmp/c.png",
+        null,
+        "triposr",
+        false,
+      );
     });
   });
 

@@ -13,6 +13,7 @@ type ErrorModalProps = {
   onOpenLog: () => void;
   onOpenDiagnosis: () => void;
   onRestoreRecommended?: () => void;
+  onSafeRetry?: () => void;
   onClose: () => void;
 };
 
@@ -24,6 +25,7 @@ export function ErrorModal({
   onOpenLog,
   onOpenDiagnosis,
   onRestoreRecommended,
+  onSafeRetry,
   onClose,
 }: ErrorModalProps) {
   const { t } = useTranslation();
@@ -104,6 +106,7 @@ export function ErrorModal({
           <Button variant="ghost" onClick={onOpenLog}>
             {t("error.openLog")}
           </Button>
+          {onSafeRetry ? <Button onClick={onSafeRetry}>{t("error.retrySafe")}</Button> : null}
           <Button variant="ghost" onClick={onOpenDiagnosis}>
             {t("error.openDiagnosis")}
           </Button>
