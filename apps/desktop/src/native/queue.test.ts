@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enqueueFlow,
   formatElapsed,
+  imageFolder,
   itemStatusKey,
   laterItems,
   loadUnfinishedQueueJob,
@@ -61,6 +62,7 @@ describe("fila nativa", () => {
     const created = await enqueueFlow("flow-1");
     expect(created.id).toBe("queue-flow-1");
     expect(created.status).toBe("pending");
+    await expect(enqueueFlow("flow-1", false)).resolves.toMatchObject({ status: "paused" });
     expect(state.invoke).not.toHaveBeenCalled();
   });
 
@@ -68,7 +70,14 @@ describe("fila nativa", () => {
     state.inside = true;
     state.invoke.mockResolvedValue(job);
     await expect(enqueueFlow("flow-1")).resolves.toEqual(job);
-    expect(state.invoke).toHaveBeenCalledWith("enqueue_flow", { id: "flow-1" });
+    expect(state.invoke).toHaveBeenCalledWith("enqueue_flow", { id: "flow-1", start: true });
+    await enqueueFlow("flow-2", false);
+    expect(state.invoke).toHaveBeenCalledWith("enqueue_flow", { id: "flow-2", start: false });
+  });
+
+  it("devolve a pasta da primeira imagem", () => {
+    expect(imageFolder("/tmp/voxel/imagem_01.png")).toBe("/tmp/voxel");
+    expect(imageFolder("imagem_01.png")).toBe("imagem_01.png");
   });
 
   it("lê o job aberto e pausa a fila", async () => {

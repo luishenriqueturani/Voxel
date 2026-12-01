@@ -12,6 +12,9 @@ pub fn should_apply(status: Option<&str>) -> bool {
 
 /// Notifica o relatório e, se configurado, suspende ou desliga.
 pub fn apply_finish(database: &Database) {
+    if database.unfinished_queue_job().ok().flatten().is_some() {
+        return;
+    }
     let Ok(status) = database.latest_queue_status() else {
         return;
     };

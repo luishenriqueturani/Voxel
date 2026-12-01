@@ -66,6 +66,8 @@ pub struct FlowDraft {
     #[serde(rename = "templateId")]
     pub template_id: Option<String>,
     pub path: Option<String>,
+    #[serde(rename = "outputDir", default)]
+    pub output_dir: Option<String>,
     pub items: Vec<FlowItem>,
 }
 
@@ -78,6 +80,8 @@ pub struct FlowDocument {
     #[serde(rename = "templateId")]
     pub template_id: Option<String>,
     pub path: Option<String>,
+    #[serde(rename = "outputDir", default)]
+    pub output_dir: Option<String>,
     pub items: Vec<FlowItem>,
 }
 
@@ -87,6 +91,8 @@ struct FlowFile {
     version: i64,
     name: String,
     template_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_dir: Option<String>,
     items: Vec<FlowFileItem>,
 }
 
@@ -119,7 +125,7 @@ impl Database {
     pub fn list_flows(&self) -> Result<Vec<FlowDocument>, DbError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, name, template_id, path FROM flows ORDER BY name COLLATE NOCASE, id",
+            "SELECT id, name, template_id, path, output_dir FROM flows ORDER BY name COLLATE NOCASE, id",
         )?;
         let rows = statement.query_map([], |row| {
             Ok((
@@ -127,6 +133,7 @@ impl Database {
                 row.get::<_, String>(1)?,
                 row.get::<_, Option<String>>(2)?,
                 row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
             ))
         })?;
         let headers = rows.collect::<Result<Vec<_>, _>>()?;
@@ -134,12 +141,13 @@ impl Database {
         let mut grouped = load_items(&connection)?;
         Ok(headers
             .into_iter()
-            .map(|(id, name, template_id, path)| FlowDocument {
+            .map(|(id, name, template_id, path, output_dir)| FlowDocument {
                 items: grouped.remove(&id).unwrap_or_default(),
                 id,
                 name,
                 template_id,
                 path,
+                output_dir,
             })
             .collect())
     }
@@ -156,6 +164,7 @@ impl Database {
             name: draft.name,
             template_id: draft.template_id,
             path: draft.path,
+            output_dir: draft.output_dir,
             items: draft.items,
         };
         self.write_flow(&document, true)?;
@@ -174,6 +183,7 @@ impl Database {
             name: draft.name,
             template_id: draft.template_id,
             path: draft.path,
+            output_dir: draft.output_dir,
             items: draft.items,
         };
         self.write_flow(&document, false)?;
@@ -243,6 +253,7 @@ impl Database {
                 name: document.name,
                 template_id: document.template_id,
                 path: Some(stored),
+                output_dir: document.output_dir,
                 items: document.items,
             },
         )
@@ -264,26 +275,28 @@ impl Database {
         let now = utc_timestamp(unix_now());
         if insert {
             transaction.execute(
-                "INSERT INTO flows (id, name, template_id, path, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                "INSERT INTO flows (id, name, template_id, path, output_dir, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
                 params![
                     document.id,
                     document.name,
                     document.template_id,
                     document.path,
+                    document.output_dir,
                     now
                 ],
             )?;
         } else {
             let changed = transaction.execute(
                 "UPDATE flows
-                 SET name = ?2, template_id = ?3, path = ?4, updated_at = ?5
+                 SET name = ?2, template_id = ?3, path = ?4, output_dir = ?5, updated_at = ?6
                  WHERE id = ?1",
                 params![
                     document.id,
                     document.name,
                     document.template_id,
                     document.path,
+                    document.output_dir,
                     now
                 ],
             )?;
@@ -360,6 +373,7 @@ fn parse_flow_file(text: &str) -> Result<FlowDraft, DbError> {
         name: file.name,
         template_id: file.template_id.clone(),
         path: None,
+        output_dir: file.output_dir,
         items: file
             .items
             .into_iter()
@@ -384,6 +398,7 @@ fn serialize_flow_file(document: &FlowDocument) -> Result<String, DbError> {
         version: FLOW_FILE_VERSION,
         name: document.name.clone(),
         template_id: document.template_id.clone(),
+        output_dir: document.output_dir.clone(),
         items: document
             .items
             .iter()
@@ -430,6 +445,12 @@ fn checked(draft: &FlowDraft) -> Result<FlowDraft, DbError> {
             .map(ToOwned::to_owned),
         path: draft
             .path
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned),
+        output_dir: draft
+            .output_dir
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())

@@ -140,6 +140,7 @@ mod tests {
                 postprocess: false,
                 count: 1,
                 mesh: mesh.to_owned(),
+                output_dir: None,
             },
             error_log: None,
             error_summary: None,

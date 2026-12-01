@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueJob } from "../../native/queue";
 import { QueueControls } from "./QueueControls";
@@ -48,7 +49,6 @@ vi.mock("../../native/queue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../native/queue")>();
   return {
     ...actual,
-    loadUnfinishedQueueJob: vi.fn(async () => native.current),
     pauseQueue: vi.fn(async () => {
       if (native.current === null) {
         throw new Error("fila vazia");
@@ -56,7 +56,7 @@ vi.mock("../../native/queue", async (importOriginal) => {
       native.current = { ...native.current, status: "paused" };
       return native.current;
     }),
-    resumeQueue: vi.fn(async () => {
+    resumeQueueJob: vi.fn(async () => {
       if (native.current === null) {
         throw new Error("fila vazia");
       }
@@ -83,6 +83,16 @@ vi.mock("../../native/queue", async (importOriginal) => {
   };
 });
 
+function Harness() {
+  const [current, setCurrent] = useState<QueueJob | null>(native.current);
+  async function run(work: () => Promise<QueueJob | undefined>) {
+    const next = await work();
+    native.current = next === undefined ? null : next;
+    setCurrent(native.current);
+  }
+  return <QueueControls job={current} failure={null} run={run} />;
+}
+
 describe("controles da fila", () => {
   beforeEach(() => {
     native.current = {
@@ -93,7 +103,7 @@ describe("controles da fila", () => {
 
   it("pausa, reordena pendentes e cancela", async () => {
     const user = userEvent.setup();
-    render(<QueueControls />);
+    render(<Harness />);
     expect(await screen.findByText(/Fila em execução: NPCs/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Pausar" }));
     expect(await screen.findByText(/Fila pausada: NPCs/)).toBeInTheDocument();

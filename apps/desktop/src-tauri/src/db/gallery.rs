@@ -339,6 +339,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: vec![FlowItem {
                     id: "a".to_owned(),
                     prompt: "ferreiro".to_owned(),

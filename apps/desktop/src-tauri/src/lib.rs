@@ -120,13 +120,16 @@ pub fn run() {
             queue::enqueue_flow,
             queue::active_queue_job,
             queue::unfinished_queue_job,
+            queue::list_unfinished_queue_jobs,
             queue::pause_queue,
             queue::resume_queue,
+            queue::resume_queue_job,
             queue::cancel_queue,
             queue::reorder_queue_items,
             queue::latest_queue_job,
             queue::enqueue_mesh_picks,
             queue::queue_thumbnails,
+            queue::queue_preview,
             record_debug,
             diagnosis::diagnostic_snapshot
         ])

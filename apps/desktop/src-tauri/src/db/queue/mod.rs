@@ -70,7 +70,11 @@ fn mesh_value(mode: FlowMesh) -> &'static str {
     }
 }
 
-fn resolve_item(item: &FlowItem, template: Option<&PromptTemplate>) -> QueueResolved {
+fn resolve_item(
+    item: &FlowItem,
+    template: Option<&PromptTemplate>,
+    output_dir: Option<&str>,
+) -> QueueResolved {
     let item_negative = item.overrides.negative.clone().unwrap_or_default();
     let (prompt, negative) = match template {
         Some(template) => template.compose(&item.prompt, &item_negative),
@@ -101,6 +105,7 @@ fn resolve_item(item: &FlowItem, template: Option<&PromptTemplate>) -> QueueReso
         postprocess: item.overrides.postprocess.unwrap_or(false),
         count: item.count,
         mesh: mesh_value(item.mesh).to_owned(),
+        output_dir: output_dir.map(ToOwned::to_owned),
     }
 }
 

@@ -31,6 +31,7 @@ export type FlowDraft = {
   name: string;
   templateId: string | null;
   path: string | null;
+  outputDir: string | null;
   items: FlowItem[];
 };
 
@@ -58,6 +59,7 @@ export type FlowFilePayload = {
   version: number;
   name: string;
   templateId: string | null;
+  outputDir?: string | null;
   items: FlowItem[];
 };
 
@@ -125,6 +127,7 @@ export function blankFlow(name: string, itemId: string): FlowDraft {
     name,
     templateId: null,
     path: null,
+    outputDir: null,
     items: [blankItem(itemId)],
   };
 }
@@ -169,11 +172,14 @@ export function resolveItem(item: FlowItem, template?: TemplateSource | null): R
   };
 }
 
-export function serializeFlowFile(flow: Pick<FlowDraft, "name" | "templateId" | "items">): string {
+export function serializeFlowFile(
+  flow: Pick<FlowDraft, "name" | "templateId" | "outputDir" | "items">,
+): string {
   const payload: FlowFilePayload = {
     version: FLOW_FILE_VERSION,
     name: flow.name,
     templateId: flow.templateId,
+    outputDir: flow.outputDir,
     items: flow.items.map((item) => ({
       id: item.id,
       prompt: item.prompt,
@@ -207,10 +213,15 @@ export function parseFlowFile(text: string): FlowDraft {
   if (!Array.isArray(file.items)) {
     throw new Error("itens de fluxo inválidos");
   }
+  const outputDir =
+    typeof file.outputDir === "string" && file.outputDir.trim() !== ""
+      ? file.outputDir.trim()
+      : null;
   return {
     name: file.name.trim(),
     templateId,
     path: null,
+    outputDir,
     items: file.items.map((entry, index) => {
       const item = readItem(entry, index);
       if (item.templateId === null && templateId !== null) {

@@ -1,17 +1,22 @@
 import { useTranslation } from "react-i18next";
-import { useQueueJob } from "../../hooks/useQueueJob";
 import {
   cancelQueue,
   movableItems,
   pauseQueue,
+  type QueueJob,
   reorderQueueItems,
-  resumeQueue,
+  resumeQueueJob,
 } from "../../native/queue";
 import { Button } from "../ui/button";
 
-export function QueueControls() {
+type QueueControlsProps = {
+  job: QueueJob | null;
+  failure: string | null;
+  run: (work: () => Promise<QueueJob | undefined>) => Promise<void>;
+};
+
+export function QueueControls({ job, failure, run }: QueueControlsProps) {
   const { t } = useTranslation();
-  const { job, failure, run } = useQueueJob();
 
   if (job === null && failure === null) {
     return null;
@@ -45,7 +50,9 @@ export function QueueControls() {
       {job !== null ? (
         <div className="flex flex-wrap gap-2">
           {paused ? (
-            <Button onClick={() => void run(resumeQueue)}>{t("queue.resume")}</Button>
+            <Button onClick={() => void run(() => resumeQueueJob(job.id))}>
+              {t("queue.resume")}
+            </Button>
           ) : (
             <Button onClick={() => void run(pauseQueue)}>{t("queue.pause")}</Button>
           )}

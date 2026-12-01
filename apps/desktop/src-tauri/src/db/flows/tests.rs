@@ -5,6 +5,7 @@ fn aldeia() -> FlowDraft {
         name: "NPCs da vila".to_owned(),
         template_id: None,
         path: None,
+        output_dir: None,
         items: vec![
             FlowItem {
                 id: "i1".to_owned(),
@@ -75,6 +76,20 @@ fn arquivo_json_volta_com_os_mesmos_itens() {
     assert_eq!(imported.items[0].template_id.as_deref(), Some("tpl-1"));
     assert_eq!(imported.items[1].template_id.as_deref(), Some("tpl-2"));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn guarda_a_pasta_de_saida() {
+    let database = Database::open_in_memory().unwrap();
+    database.migrate().unwrap();
+    let mut draft = aldeia();
+    draft.output_dir = Some("/tmp/voxel-saida".to_owned());
+    let created = database.create_flow(&draft).unwrap();
+    assert_eq!(created.output_dir.as_deref(), Some("/tmp/voxel-saida"));
+    assert_eq!(
+        database.list_flows().unwrap()[0].output_dir.as_deref(),
+        Some("/tmp/voxel-saida")
+    );
 }
 
 #[test]

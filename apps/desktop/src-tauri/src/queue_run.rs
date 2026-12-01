@@ -90,6 +90,7 @@ impl QueueExecutor for LiveExecutor<'_> {
                 mask_png: None,
                 backend: String::new(),
                 family: String::new(),
+                output_dir: resolved.output_dir.clone(),
             },
         )?;
         Ok(image
@@ -457,6 +458,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: items(),
             })
             .unwrap();

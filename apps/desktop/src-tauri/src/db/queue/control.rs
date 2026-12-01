@@ -9,35 +9,63 @@ use crate::db::{Database, DbError};
 use crate::output::{unix_now, utc_timestamp};
 
 impl Database {
-    /// Pausa o primeiro job ainda aberto. O passo em andamento deve ser interrompido à parte.
+    /// Pausa todos os jobs pendentes ou em execução. O passo em andamento para à parte.
     ///
     /// # Errors
     ///
     /// Falha se não houver job aberto ou se o banco recusar a escrita.
     pub fn pause_queue(&self) -> Result<QueueJob, DbError> {
-        let job = self
-            .unfinished_queue_job()?
-            .ok_or(DbError::Invalid("fila vazia"))?;
-        if job.status != "paused" {
-            self.set_job_status(&job.id, "paused")?;
+        let now = utc_timestamp(unix_now());
+        {
+            let connection = self.lock()?;
+            connection.execute(
+                "UPDATE queue_jobs SET status = 'paused', updated_at = ?1
+                 WHERE status IN ('pending', 'running')",
+                params![now],
+            )?;
         }
-        self.queue_job(&job.id)
+        self.unfinished_queue_job()?
+            .ok_or(DbError::Invalid("fila vazia"))
     }
 
-    /// Retoma o job pausado.
+    /// Retoma todos os jobs pausados, na ordem de criação.
     ///
     /// # Errors
     ///
-    /// Falha se a fila não estiver pausada.
+    /// Falha se a fila estiver vazia.
     pub fn resume_queue(&self) -> Result<QueueJob, DbError> {
-        let job = self
-            .unfinished_queue_job()?
-            .ok_or(DbError::Invalid("fila vazia"))?;
-        if job.status != "paused" {
-            return Err(DbError::Invalid("fila não está pausada"));
+        self.release_held_jobs()?;
+        self.unfinished_queue_job()?
+            .ok_or(DbError::Invalid("fila vazia"))
+    }
+
+    /// Retoma o job informado e os demais pausados, para a fila seguir inteira.
+    ///
+    /// # Errors
+    ///
+    /// Falha se o job não existir ou já tiver encerrado.
+    pub fn resume_queue_job(&self, id: &str) -> Result<QueueJob, DbError> {
+        let job = self.queue_job(id)?;
+        if !matches!(job.status.as_str(), "paused" | "pending" | "running") {
+            return Err(DbError::Invalid("fila encerrada"));
         }
-        self.set_job_status(&job.id, "pending")?;
-        self.queue_job(&job.id)
+        self.release_held_jobs()?;
+        self.queue_job(id)
+    }
+
+    /// Passa os jobs pausados para pendentes, na ordem em que foram enfileirados.
+    ///
+    /// # Errors
+    ///
+    /// Falha se o banco recusar a escrita.
+    pub fn release_held_jobs(&self) -> Result<usize, DbError> {
+        let now = utc_timestamp(unix_now());
+        let changed = self.lock()?.execute(
+            "UPDATE queue_jobs SET status = 'pending', updated_at = ?1
+             WHERE status = 'paused'",
+            params![now],
+        )?;
+        Ok(changed)
     }
 
     /// Cancela todos os jobs abertos e os itens que ainda não terminaram.
@@ -185,6 +213,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: items(),
             })
             .unwrap();
@@ -267,5 +296,56 @@ mod tests {
         let again = database.apply_end_retry(&id).unwrap();
         assert_eq!(again.items[0].status, "pending");
         assert!(again.end_retry);
+    }
+
+    fn other_items() -> Vec<FlowItem> {
+        items()
+            .into_iter()
+            .map(|mut item| {
+                item.id.push_str("-2");
+                item
+            })
+            .collect()
+    }
+
+    #[test]
+    fn termina_um_job_e_segue_os_pausados() {
+        let (database, first_id) = queued();
+        let second_flow = database
+            .create_flow(&FlowDraft {
+                name: "Guarda".to_owned(),
+                template_id: None,
+                path: None,
+                output_dir: None,
+                items: other_items(),
+            })
+            .unwrap();
+        let second = database.hold_flow(&second_flow.id).unwrap();
+        assert_eq!(second.status, "paused");
+        assert_eq!(database.active_queue_job().unwrap().unwrap().id, first_id);
+        database.finish_queue_job(&first_id).unwrap();
+        assert_eq!(database.queue_job(&second.id).unwrap().status, "pending");
+        assert_eq!(database.active_queue_job().unwrap().unwrap().id, second.id);
+    }
+
+    #[test]
+    fn retomar_libera_todos_os_pausados() {
+        let (database, first_id) = queued();
+        database.pause_queue().unwrap();
+        let second_flow = database
+            .create_flow(&FlowDraft {
+                name: "Guarda".to_owned(),
+                template_id: None,
+                path: None,
+                output_dir: None,
+                items: other_items(),
+            })
+            .unwrap();
+        let second = database.hold_flow(&second_flow.id).unwrap();
+        assert!(database.active_queue_job().unwrap().is_none());
+        let resumed = database.resume_queue_job(&second.id).unwrap();
+        assert_eq!(resumed.status, "pending");
+        assert_eq!(database.queue_job(&first_id).unwrap().status, "pending");
+        assert_eq!(database.active_queue_job().unwrap().unwrap().id, first_id);
     }
 }

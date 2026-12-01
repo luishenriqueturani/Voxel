@@ -68,6 +68,7 @@ describe("fluxo", () => {
     const text = serializeFlowFile({
       name: "NPCs da vila",
       templateId: null,
+      outputDir: "/tmp/voxel-saida",
       items: [
         {
           id: "i1",
@@ -82,6 +83,7 @@ describe("fluxo", () => {
     expect(text).toContain('"version": 1');
     const parsed = parseFlowFile(text);
     expect(parsed.name).toBe("NPCs da vila");
+    expect(parsed.outputDir).toBe("/tmp/voxel-saida");
     expect(parsed.items).toEqual([
       {
         id: "i1",

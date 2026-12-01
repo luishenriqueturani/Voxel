@@ -141,17 +141,17 @@ export function formatElapsed(secs: number): { hours: number; minutes: number } 
   return { hours: Math.floor(secs / 3600), minutes: Math.floor((secs % 3600) / 60) };
 }
 
-export async function enqueueFlow(id: string): Promise<QueueJob> {
+export async function enqueueFlow(id: string, start = true): Promise<QueueJob> {
   if (!isTauri()) {
     return {
       id: `queue-${id}`,
       name: id,
-      status: "pending",
+      status: start ? "pending" : "paused",
       endRetry: false,
       items: [],
     };
   }
-  return readJob("enqueue_flow", { id });
+  return readJob("enqueue_flow", { id, start });
 }
 
 export async function loadUnfinishedQueueJob(): Promise<QueueJob | null> {
@@ -168,12 +168,24 @@ export async function loadUnfinishedQueueJob(): Promise<QueueJob | null> {
   return value;
 }
 
+export async function loadUnfinishedQueueJobs(): Promise<QueueJob[]> {
+  if (!isTauri()) {
+    return [];
+  }
+  const value = await invoke("list_unfinished_queue_jobs");
+  return Array.isArray(value) ? value.filter(isJob) : [];
+}
+
 export async function pauseQueue(): Promise<QueueJob> {
   return readJob("pause_queue");
 }
 
 export async function resumeQueue(): Promise<QueueJob> {
   return readJob("resume_queue");
+}
+
+export async function resumeQueueJob(id: string): Promise<QueueJob> {
+  return readJob("resume_queue_job", { id });
 }
 
 export async function cancelQueue(): Promise<void> {
@@ -230,4 +242,20 @@ export async function loadQueueThumbnails(paths: string[]): Promise<Record<strin
     }
   }
   return thumbs;
+}
+
+export async function loadQueuePreview(path: string): Promise<string | null> {
+  if (!isTauri() || path === "") {
+    return null;
+  }
+  const row = await invoke<{ preview: string; mime: string } | null>("queue_preview", { path });
+  if (row === null || row.preview === "") {
+    return null;
+  }
+  return `data:${row.mime};base64,${row.preview}`;
+}
+
+export function imageFolder(path: string): string {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return cut > 0 ? path.slice(0, cut) : path;
 }

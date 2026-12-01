@@ -54,7 +54,7 @@ hooks:
 
 dev: build-sdcpp build-realesrgan
 	cargo build -p voxel-sdcpp
-	cd $(DESKTOP) && bun run tauri dev
+	cd $(DESKTOP) && env NODE_OPTIONS=--max-http-header-size=65536 bun run tauri dev
 
 build: build-sdcpp build-realesrgan
 	cargo build -p voxel-sdcpp --release

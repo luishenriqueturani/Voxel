@@ -20,6 +20,8 @@ pub struct QueueResolved {
     pub postprocess: bool,
     pub count: i64,
     pub mesh: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<String>,
 }
 
 /// Item da fila, com o progresso e o log se falhou.

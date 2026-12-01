@@ -45,6 +45,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 11,
         sql: include_str!("../migrations/011_item_templates.sql"),
     },
+    Migration {
+        version: 12,
+        sql: include_str!("../migrations/012_flow_output.sql"),
+    },
 ];
 
 struct Migration {

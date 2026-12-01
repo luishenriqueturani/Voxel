@@ -35,13 +35,21 @@ vi.mock("../../native/queue", async (importOriginal) => {
   return {
     ...actual,
     loadUnfinishedQueueJob: vi.fn(async () => job),
+    loadUnfinishedQueueJobs: vi.fn(async () => [job]),
     loadLatestQueueJob: vi.fn(async () => null),
+    loadQueueThumbnails: vi.fn(async () => ({})),
+    loadQueuePreview: vi.fn(async () => null),
     pauseQueue: vi.fn(),
     resumeQueue: vi.fn(),
+    resumeQueueJob: vi.fn(),
     cancelQueue: vi.fn(),
     reorderQueueItems: vi.fn(),
   };
 });
+
+vi.mock("../../native/generation", () => ({
+  listenToGenerationProgress: vi.fn(async () => () => {}),
+}));
 
 describe("tela da fila", () => {
   it("mostra o progresso e cada item", async () => {

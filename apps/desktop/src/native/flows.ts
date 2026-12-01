@@ -32,6 +32,9 @@ function isFlow(value: unknown): value is FlowDocument {
     typeof flow.name === "string" &&
     (flow.templateId === null || typeof flow.templateId === "string") &&
     (flow.path === null || typeof flow.path === "string") &&
+    (flow.outputDir === null ||
+      flow.outputDir === undefined ||
+      typeof flow.outputDir === "string") &&
     Array.isArray(flow.items) &&
     flow.items.every(isItem)
   );
@@ -98,6 +101,14 @@ export async function pickFlowToOpen(): Promise<string | null> {
     multiple: false,
     filters: [{ name: "Fluxo", extensions: ["json"] }],
   });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickFlowOutputDir(title: string): Promise<string | null> {
+  if (!isTauri()) {
+    return null;
+  }
+  const selected = await open({ title, directory: true, multiple: false });
   return typeof selected === "string" ? selected : null;
 }
 

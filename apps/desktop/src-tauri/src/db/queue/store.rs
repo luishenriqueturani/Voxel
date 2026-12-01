@@ -15,6 +15,19 @@ impl Database {
     ///
     /// Falha se o fluxo não existir, se não houver itens ou se o banco recusar a escrita.
     pub fn enqueue_flow(&self, flow_id: &str) -> Result<QueueJob, DbError> {
+        self.enqueue_flow_as(flow_id, true)
+    }
+
+    /// Enfileira o fluxo pausado, sem o pump começar a gerar.
+    ///
+    /// # Errors
+    ///
+    /// Falha se o fluxo não existir, se não houver itens ou se o banco recusar a escrita.
+    pub fn hold_flow(&self, flow_id: &str) -> Result<QueueJob, DbError> {
+        self.enqueue_flow_as(flow_id, false)
+    }
+
+    fn enqueue_flow_as(&self, flow_id: &str, start: bool) -> Result<QueueJob, DbError> {
         let flow = self
             .list_flows()?
             .into_iter()
@@ -26,18 +39,19 @@ impl Database {
         let templates = self.list_templates()?;
         let job_id = new_id();
         let now = utc_timestamp(unix_now());
+        let status = if start { "pending" } else { "paused" };
         {
             let connection = self.lock()?;
             connection.execute(
                 "INSERT INTO queue_jobs (id, flow_id, name, status, end_retry, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 'pending', 0, ?4, ?4)",
-                params![job_id, flow.id, flow.name, now],
+                 VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)",
+                params![job_id, flow.id, flow.name, status, now],
             )?;
             for (position, item) in flow.items.iter().enumerate() {
                 let template_id = item.template_id.as_deref().or(flow.template_id.as_deref());
                 let template =
                     template_id.and_then(|id| templates.iter().find(|entry| entry.id == id));
-                let resolved = resolve_item(item, template);
+                let resolved = resolve_item(item, template, flow.output_dir.as_deref());
                 let payload = serde_json::to_string(&resolved)
                     .map_err(|_| DbError::Invalid("item de fila inválido"))?;
                 let index =
@@ -62,16 +76,27 @@ impl Database {
         self.queue_job(&job_id)
     }
 
-    /// Primeiro job ainda não encerrado. Pausado não entra: a fila espera o retomar.
+    /// Primeiro job pendente ou em execução. Pausado não entra: a fila espera o retomar.
     ///
     /// # Errors
     ///
     /// Falha se a leitura do banco falhar.
     pub fn active_queue_job(&self) -> Result<Option<QueueJob>, DbError> {
-        match self.unfinished_queue_job()? {
-            Some(job) if job.status == "paused" => Ok(None),
-            other => Ok(other),
-        }
+        let id: Option<String> = {
+            let connection = self.lock()?;
+            let mut statement = connection.prepare(
+                "SELECT id FROM queue_jobs
+                 WHERE status IN ('pending', 'running')
+                 ORDER BY created_at, id
+                 LIMIT 1",
+            )?;
+            let mut rows = statement.query([])?;
+            match rows.next()? {
+                Some(row) => Some(row.get(0)?),
+                None => None,
+            }
+        };
+        id.map(|value| self.queue_job(&value)).transpose()
     }
 
     /// Primeiro job pendente, em execução ou pausado.
@@ -95,6 +120,25 @@ impl Database {
             }
         };
         id.map(|value| self.queue_job(&value)).transpose()
+    }
+
+    /// Jobs ainda não encerrados, na ordem de criação.
+    ///
+    /// # Errors
+    ///
+    /// Falha se a leitura do banco falhar.
+    pub fn unfinished_queue_jobs(&self) -> Result<Vec<QueueJob>, DbError> {
+        let ids: Vec<String> = {
+            let connection = self.lock()?;
+            let mut statement = connection.prepare(
+                "SELECT id FROM queue_jobs
+                 WHERE status IN ('pending', 'running', 'paused')
+                 ORDER BY created_at, id",
+            )?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        ids.into_iter().map(|id| self.queue_job(&id)).collect()
     }
 
     /// Job mais recente, inclusive já encerrado.
@@ -217,7 +261,9 @@ impl Database {
     ///
     /// Falha se o job não existir.
     pub fn finish_queue_job(&self, id: &str) -> Result<(), DbError> {
-        self.set_job_status(id, "done")
+        self.set_job_status(id, "done")?;
+        self.release_held_jobs()?;
+        Ok(())
     }
 
     /// Grava o progresso e as saídas de um passo bem-sucedido.
@@ -376,6 +422,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: flow_items(),
             })
             .unwrap();
@@ -418,6 +465,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: flow_items(),
             })
             .unwrap();
@@ -443,6 +491,7 @@ mod tests {
                 name: "Vazio".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: vec![],
             })
             .unwrap();
@@ -461,6 +510,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: flow_items(),
             })
             .unwrap();
@@ -494,6 +544,7 @@ mod tests {
                 name: "NPCs".to_owned(),
                 template_id: None,
                 path: None,
+                output_dir: None,
                 items: vec![FlowItem {
                     id: "a".to_owned(),
                     prompt: "ferreiro".to_owned(),
@@ -511,5 +562,33 @@ mod tests {
         assert_eq!(job.items[0].prompt, "ferreiro, T-pose");
         assert_eq!(job.items[0].resolved.prompt, "ferreiro, T-pose");
         assert_eq!(job.items[0].resolved.negative, "fundo, borrado");
+    }
+
+    #[test]
+    fn enfileira_pausado_sem_ativar_e_guarda_a_pasta() {
+        let database = Database::open_in_memory().unwrap();
+        database.migrate().unwrap();
+        let flow = database
+            .create_flow(&FlowDraft {
+                name: "NPCs".to_owned(),
+                template_id: None,
+                path: None,
+                output_dir: Some("/tmp/voxel-saida".to_owned()),
+                items: flow_items(),
+            })
+            .unwrap();
+        let held = database.hold_flow(&flow.id).unwrap();
+        assert_eq!(held.status, "paused");
+        assert!(database.active_queue_job().unwrap().is_none());
+        assert_eq!(
+            held.items[0].resolved.output_dir.as_deref(),
+            Some("/tmp/voxel-saida")
+        );
+        let jobs = database.unfinished_queue_jobs().unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].id, held.id);
+        let resumed = database.resume_queue_job(&held.id).unwrap();
+        assert_eq!(resumed.status, "pending");
+        assert_eq!(database.active_queue_job().unwrap().unwrap().id, held.id);
     }
 }

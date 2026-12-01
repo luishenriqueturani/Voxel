@@ -24,7 +24,7 @@ async fn on_db<T: Send + 'static>(
         .map_err(|error| error.to_string())?
 }
 
-/// Enfileira o fluxo e acorda o worker. A fila retoma sozinha se o app fechar.
+/// Enfileira o fluxo. Com `start` verdadeiro (padrão) acorda o worker; senão fica pausado.
 ///
 /// # Errors
 ///
@@ -35,9 +35,20 @@ pub async fn enqueue_flow(
     app: AppHandle,
     database: State<'_, Database>,
     id: String,
+    start: Option<bool>,
 ) -> Result<QueueJob, String> {
-    let job = on_db(database, move |database| database.enqueue_flow(&id)).await?;
-    notify(&app);
+    let start = start.unwrap_or(true);
+    let job = on_db(database, move |database| {
+        if start {
+            database.enqueue_flow(&id)
+        } else {
+            database.hold_flow(&id)
+        }
+    })
+    .await?;
+    if start {
+        notify(&app);
+    }
     Ok(job)
 }
 
@@ -63,6 +74,19 @@ pub async fn unfinished_queue_job(
     database: State<'_, Database>,
 ) -> Result<Option<QueueJob>, String> {
     on_db(database, |database| database.unfinished_queue_job()).await
+}
+
+/// Jobs ainda não encerrados, na ordem de criação.
+///
+/// # Errors
+///
+/// Falha se o banco não puder ser lido.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub async fn list_unfinished_queue_jobs(
+    database: State<'_, Database>,
+) -> Result<Vec<QueueJob>, String> {
+    on_db(database, |database| database.unfinished_queue_jobs()).await
 }
 
 /// Pausa a fila e interrompe o passo em andamento, sem marcar falha.
@@ -94,6 +118,23 @@ pub async fn resume_queue(
     database: State<'_, Database>,
 ) -> Result<QueueJob, String> {
     let job = on_db(database, |database| database.resume_queue()).await?;
+    notify(&app);
+    Ok(job)
+}
+
+/// Retoma o job pausado informado.
+///
+/// # Errors
+///
+/// Falha se o job não existir ou não estiver pausado.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub async fn resume_queue_job(
+    app: AppHandle,
+    database: State<'_, Database>,
+    id: String,
+) -> Result<QueueJob, String> {
+    let job = on_db(database, move |database| database.resume_queue_job(&id)).await?;
     notify(&app);
     Ok(job)
 }
@@ -179,6 +220,38 @@ pub async fn queue_thumbnails(paths: Vec<String>) -> Vec<QueueThumb> {
     })
     .await
     .unwrap_or_default()
+}
+
+/// Prévia nítida de um arquivo da fila, no mesmo tamanho da tela principal.
+#[tauri::command]
+pub async fn queue_preview(path: String) -> Option<QueuePreview> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let preview = voxel_imaging::preview_for_ui(
+            std::path::Path::new(&path),
+            voxel_imaging::UI_PREVIEW_EDGE,
+        )
+        .ok()?;
+        if preview.bytes.is_empty() {
+            return None;
+        }
+        Some(QueuePreview {
+            mime: preview.mime().to_owned(),
+            preview: crate::setup::encode_base64(&preview.bytes),
+            path,
+        })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Prévia JPEG/PNG em base64 para o visualizador da fila.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuePreview {
+    pub path: String,
+    pub preview: String,
+    pub mime: String,
 }
 
 fn jpeg_preview(path: &str) -> String {

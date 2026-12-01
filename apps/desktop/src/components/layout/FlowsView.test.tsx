@@ -63,12 +63,14 @@ vi.mock("../../native/flows", () => ({
   }),
   pickFlowToOpen: vi.fn(async () => "/tmp/vila.json"),
   pickFlowToSave: vi.fn(async () => "/tmp/vila.json"),
+  pickFlowOutputDir: vi.fn(async () => "/tmp/voxel-saida"),
   importFlowFile: vi.fn(async () => {
     const imported: FlowDocument = {
       id: "imported",
       name: "NPCs da vila",
       templateId: null,
       path: "/tmp/vila.json",
+      outputDir: null,
       items: [
         {
           id: "i1",
@@ -215,6 +217,7 @@ describe("editor de fluxos", () => {
         name: "Rascunho",
         templateId: null,
         path: null,
+        outputDir: null,
         items: [blankItem("a")],
       },
     ];
@@ -236,11 +239,28 @@ describe("editor de fluxos", () => {
     render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
     await user.click(screen.getByRole("button", { name: "Criar" }));
     await user.click(screen.getByRole("button", { name: "Executar" }));
-    expect(enqueueFlow).toHaveBeenCalledWith("flow-1");
+    expect(enqueueFlow).toHaveBeenCalledWith("flow-1", true);
     expect(
       screen.getByText("Enfileirado. A fila continua se o aplicativo fechar."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("adiciona o fluxo pausado na fila e escolhe a pasta", async () => {
+    store.rows = [];
+    const user = userEvent.setup();
+    render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
+    await user.click(screen.getByRole("button", { name: "Criar" }));
+    await user.click(screen.getByRole("button", { name: "Escolher pasta" }));
+    expect(updateFlow).toHaveBeenCalledWith(
+      "flow-1",
+      expect.objectContaining({ outputDir: "/tmp/voxel-saida" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Adicionar à fila" }));
+    expect(enqueueFlow).toHaveBeenCalledWith("flow-1", false);
+    expect(
+      screen.getByText("Na fila, pausado. Abra a fila de execução para começar."),
+    ).toBeInTheDocument();
   });
 
   it("escolhe o template e mostra o prompt composto", async () => {
@@ -269,6 +289,8 @@ describe("editor de fluxos", () => {
     await user.click(screen.getByRole("button", { name: "Criar" }));
     await user.click(within(screen.getByRole("article")).getByRole("button", { name: "Remover" }));
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Adicionar à fila" }));
+    expect(enqueueFlow).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Executar" }));
     expect(enqueueFlow).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Adicione itens antes de executar.");

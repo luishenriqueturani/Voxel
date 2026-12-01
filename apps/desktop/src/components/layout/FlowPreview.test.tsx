@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { GenerationProgress } from "../../native/generation";
 import type { QueueJob } from "../../native/queue";
 import { FlowPreview } from "./FlowPreview";
 
@@ -70,8 +71,33 @@ vi.mock("../../native/queue", async (importOriginal) => {
     loadQueueThumbnails: vi.fn(async (paths: string[]) =>
       Object.fromEntries(paths.map((path) => [path, `data:image/jpeg;base64,${path}`])),
     ),
+    loadQueuePreview: vi.fn(async (path: string) => `data:image/jpeg;base64,${path}`),
   };
 });
+
+const opened = vi.hoisted(() => ({ path: "" }));
+const progress = vi.hoisted(() => ({
+  emit: null as ((event: GenerationProgress) => void) | null,
+}));
+
+vi.mock("../../native/generation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../native/generation")>();
+  return {
+    ...actual,
+    listenToGenerationProgress: vi.fn(async (onProgress: (event: GenerationProgress) => void) => {
+      progress.emit = onProgress;
+      return () => {
+        progress.emit = null;
+      };
+    }),
+  };
+});
+
+vi.mock("../../native/files", () => ({
+  openLocalPath: vi.fn(async (path: string) => {
+    opened.path = path;
+  }),
+}));
 
 describe("prévia da fila no fluxo", () => {
   it("pede para executar quando não há fila", async () => {
@@ -83,16 +109,52 @@ describe("prévia da fila no fluxo", () => {
     ).toBeInTheDocument();
   });
 
+  it("mostra o cartão de fases com a fila em execução e os itens ainda pendentes", async () => {
+    store.job = {
+      ...running,
+      items: running.items.map((entry) => ({
+        ...entry,
+        status: "pending",
+        images: 0,
+        imagePaths: undefined,
+      })),
+    };
+    render(<FlowPreview queued />);
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Abrindo o motor");
+  });
+
   it("mostra o progresso e o item em geração", async () => {
     store.job = running;
     render(<FlowPreview queued />);
     expect(await screen.findByText("1/2")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Item 1: ferreiro/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Item 2: guarda/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     expect(screen.getByText(/Imagens · 0\/1/)).toBeInTheDocument();
+  });
+
+  it("mostra o frame ao vivo atrás do cartão", async () => {
+    store.job = running;
+    render(<FlowPreview queued />);
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    act(() => {
+      progress.emit?.({
+        step: 14,
+        total: 200,
+        preview: "aaa",
+        phase: "sample",
+        index: 0,
+        count: 1,
+      });
+    });
+    expect(screen.getByRole("img", { name: "Prévia da geração" })).toHaveAttribute(
+      "src",
+      "data:image/png;base64,aaa",
+    );
   });
 
   it("depois de terminar deixa escolher o item e ver as imagens", async () => {
@@ -110,6 +172,16 @@ describe("prévia da fila no fluxo", () => {
       "src",
       "data:image/jpeg;base64,/tmp/c.png",
     );
+    expect(opened.path).toBe("/tmp");
+  });
+
+  it("abre a pasta ao clicar num item concluído", async () => {
+    store.job = finished;
+    opened.path = "";
+    const user = userEvent.setup();
+    render(<FlowPreview queued={false} />);
+    await user.click(await screen.findByRole("button", { name: /Item 1: ferreiro/ }));
+    expect(opened.path).toBe("/tmp");
   });
 
   it("aproxima com ctrl e scroll e arrasta com o botão do meio", async () => {

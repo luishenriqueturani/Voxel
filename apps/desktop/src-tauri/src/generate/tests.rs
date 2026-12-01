@@ -62,7 +62,21 @@ fn a_proporcao_entra_na_grade_de_64() {
         mask_png: None,
         backend: String::new(),
         family: String::new(),
+        output_dir: None,
     };
+    assert_eq!(
+        super::output_root_of(&request),
+        super::output_root_of(&super::GenerateRequest {
+            output_dir: Some("relativo".to_owned()),
+            ..request.clone()
+        })
+    );
+    request.output_dir = Some("/tmp/voxel-saida".to_owned());
+    assert_eq!(
+        super::output_root_of(&request),
+        std::path::PathBuf::from("/tmp/voxel-saida")
+    );
+    request.output_dir = None;
     let wide = super::limits_of(&request);
     assert_eq!((wide.width, wide.height), (1024, 576));
     request.width = 576;

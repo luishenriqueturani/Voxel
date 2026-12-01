@@ -60,6 +60,8 @@ pub struct GenerateRequest {
     pub backend: String,
     #[serde(default)]
     pub family: String,
+    #[serde(default)]
+    pub output_dir: Option<String>,
 }
 
 fn default_strength() -> f64 {
@@ -264,8 +266,10 @@ impl RenderCtx<'_> {
         worker: &WorkerProcess,
     ) -> Result<GeneratedImage, String> {
         let jobs = self.app.state::<crate::live_job::LiveJobs>();
-        let folder =
-            output::item_directory(&output::today_dir(&output_root()), &self.request.prompt);
+        let folder = output::item_directory(
+            &output::today_dir(&output_root_of(self.request)),
+            &self.request.prompt,
+        );
         std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
         let seed = self.request.seed.unwrap_or_else(random_seed);
         let mut last_path = String::new();
@@ -496,6 +500,25 @@ fn output_root() -> PathBuf {
     let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from);
     let text = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
     output::pictures_root(&home, &text)
+}
+
+pub(crate) fn output_root_of(request: &GenerateRequest) -> PathBuf {
+    match request
+        .output_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(path) => {
+            let folder = PathBuf::from(path);
+            if folder.is_absolute() {
+                folder
+            } else {
+                output_root()
+            }
+        }
+        None => output_root(),
+    }
 }
 
 fn random_seed() -> i64 {
