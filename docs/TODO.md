@@ -381,8 +381,8 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 - [ ] Wildcards no prompt (§5.7)
 - [ ] Presets de estilo no painel (§4.5)
 - [x] LoRAs (§4.5)
-- [ ] Ajuste leve de um modelo que já roda (LoRA), treinado no PyTorch do ambiente 3D e devolvido ao runtime de inferência. Um modelo base do zero não cabe nos 8 GB desta placa. O item de LoRA acima é usar um arquivo pronto
-- [ ] Selo que distingue formato e quantização (safetensors, GGUF, MLX, NVFP4, Q4_K_M e afins), além do tamanho do arquivo (`docs/pesquisa/formatos-de-modelo.md`)
+- [ ] Treinar LoRA: ajuste leve em cima de um modelo que já gera, no PyTorch do ambiente 3D, e gravar o `.safetensors` para o painel usar. Não é o item acima (arquivo pronto). Treinar o modelo-base do zero não cabe nos 8 GB desta placa
+- [x] Selo que distingue formato e quantização (safetensors, GGUF, MLX, NVFP4, Q4_K_M e afins), além do tamanho do arquivo (`docs/pesquisa/formatos-de-modelo.md`)
 - [x] Upscale de imagens (§4.6): binário `realesrgan-ncnn-vulkan` (MIT), não o Upscayl AGPL
 - [x] Presets Foto/Anime e escala 2×/4× no bloco Edição (substituir o stub)
 - [x] Escolher uma imagem ou uma pasta; saída PNG ao lado, sem apagar o original

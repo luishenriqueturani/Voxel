@@ -8,6 +8,7 @@ import {
   rememberHubSearch,
   saveHubKind,
 } from "../../lib/hubPrefs";
+import { formatSource, runtimeBlock, weightLabel } from "../../lib/weightFormat";
 import {
   type DownloadProgress,
   downloadHubModel,
@@ -291,6 +292,7 @@ export function HubSearch({
               {t("models.licenseTitle", { name: pending.name })}
             </h3>
             <p>{pending.license || t("models.licenseUnknown")}</p>
+            <FormatNote pkg={pending} />
             <p>{t("models.unmeasuredWarning")}</p>
             {libraries.primary !== "" ? (
               <span className="flex flex-col gap-1 text-sm">
@@ -350,6 +352,7 @@ function PackageCard({
             ))}
           </ul>
           <p className="text-zinc-500">{pkg.license || t("models.licenseUnknown")}</p>
+          <FormatNote pkg={pkg} />
           <p>{t("models.unmeasured")}</p>
           {pkg.extras === "included" ? <p>{t("models.extrasIncluded")}</p> : null}
           {pkg.extras === "borrowed" ? <p>{t("models.extrasBorrowed")}</p> : null}
@@ -370,6 +373,19 @@ function PackageCard({
       </div>
       {active && progress ? <DownloadBar progress={progress} /> : null}
     </li>
+  );
+}
+
+function FormatNote({ pkg }: { pkg: HubPackage }) {
+  const { t } = useTranslation();
+  const source = formatSource(pkg);
+  const format = weightLabel(source);
+  const block = runtimeBlock(source);
+  return (
+    <>
+      {format === "" ? null : <p className="text-zinc-500">{format}</p>}
+      {block === null ? null : <p className="text-zinc-500">{t(`models.reasons.${block}`)}</p>}
+    </>
   );
 }
 

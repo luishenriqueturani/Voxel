@@ -245,6 +245,38 @@ describe("gerenciador de modelos", () => {
     expect(onDownload).toHaveBeenCalledWith("sdxl");
   });
 
+  it("mostra a caixa e a quantização no cartão", () => {
+    const gguf: ListedModel = {
+      ...imported,
+      id: "qwen-image-2.1-UC-Q4_K_M.gguf",
+      name: "Qwen Q4",
+      filename: "qwen-image-2.1-UC-Q4_K_M.gguf",
+    };
+    const mlx: ListedModel = {
+      ...imported,
+      id: "qwen-image-2.1-UC-MLX-4bit.safetensors",
+      name: "Qwen MLX",
+      filename: "qwen-image-2.1-UC-MLX-4bit.safetensors",
+      compatibility: "incompatible",
+      reason: { code: "requires_mlx" },
+    };
+    render(
+      <ModelsSection
+        hfTokenConfigured={false}
+        onHfTokenSave={vi.fn()}
+        onHfTokenClear={vi.fn()}
+        models={[gguf, mlx]}
+        onDownload={vi.fn()}
+        onRemove={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onImport={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("GGUF · Q4_K_M")).toBeInTheDocument();
+    expect(screen.getByText("Safetensors · MLX-4bit")).toBeInTheDocument();
+    expect(screen.getByText(/Incompatível — Requer MLX/)).toBeInTheDocument();
+  });
+
   it("remove um modelo importado e abre a pasta", async () => {
     const user = userEvent.setup();
     const onRemove = vi.fn();

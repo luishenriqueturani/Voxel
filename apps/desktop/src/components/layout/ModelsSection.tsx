@@ -1,6 +1,7 @@
 import { FolderInput, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { weightLabel } from "../../lib/weightFormat";
 import {
   type DownloadProgress,
   type HubPackage,
@@ -231,6 +232,7 @@ function ModelList({
                 {t(`models.seals.${model.compatibility}`)}
                 {model.reason ? ` — ${reasonText(t, model.reason)}` : ""}
               </p>
+              <FormatLine name={model.filename} />
               <p className="text-zinc-500">{formatBytes(model.bytes)}</p>
               {model.architecture ? (
                 <p className="text-zinc-500">
@@ -518,6 +520,14 @@ function DownloadDialog({
       </div>
     </div>
   );
+}
+
+function FormatLine({ name }: { name: string }) {
+  const label = weightLabel(name);
+  if (label === "") {
+    return null;
+  }
+  return <p className="text-zinc-500">{label}</p>;
 }
 
 function reasonText(

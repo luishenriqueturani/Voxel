@@ -31,6 +31,9 @@ pub enum Compatibility {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     RequiresCuda,
+    RequiresMlx,
+    RequiresNvfp4,
+    UnsupportedQuant,
     NeedsVram {
         required_bytes: u64,
         available_bytes: u64,

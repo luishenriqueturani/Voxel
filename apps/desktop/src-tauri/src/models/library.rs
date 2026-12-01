@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use voxel_hardware::{Vendor, detect};
 use voxel_models::{
-    Catalog, Compatibility, GpuVendor, MachineFacts, Reason, compatibility, estimate_by_size,
-    inspect_file,
+    Catalog, Compatibility, GpuVendor, MachineFacts, compatibility, inspect_file, seal_of,
 };
 
-use super::package_store;
+use super::{
+    package_store,
+    view::{ListedReason, view_reason},
+};
 
 /// Modelo do catálogo ou importado, com o selo desta máquina.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -26,16 +28,6 @@ pub struct ListedModel {
     pub architecture: Option<String>,
     pub kind: String,
     pub path: Option<String>,
-}
-
-/// Motivo traduzível do selo.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ListedReason {
-    pub code: &'static str,
-    pub required_bytes: Option<u64>,
-    pub available_bytes: Option<u64>,
-    pub proven_bytes: Option<u64>,
 }
 
 /// Lê a máquina atual para o selo.
@@ -142,7 +134,7 @@ pub fn import_model(
         filename: &filename,
         installed: true,
         catalog: false,
-        seal: estimate_by_size(info.bytes, facts.vram_bytes),
+        seal: seal_of(&filename, info.bytes, facts.vram_bytes),
         kind: listed_kind(&filename, Some(info.architecture.as_str())),
         architecture: Some(info.architecture),
         path: Some(destination),
@@ -317,48 +309,6 @@ fn import_kind(architecture: Option<&str>) -> &'static str {
     }
 }
 
-fn view_reason(reason: Reason) -> ListedReason {
-    let (code, required_bytes, available_bytes, proven_bytes) = match reason {
-        Reason::RequiresCuda => ("requires_cuda", None, None, None),
-        Reason::NeedsVram {
-            required_bytes,
-            available_bytes,
-        } => (
-            "needs_vram",
-            Some(required_bytes),
-            Some(available_bytes),
-            None,
-        ),
-        Reason::NeedsRam {
-            required_bytes,
-            available_bytes,
-        } => (
-            "needs_ram",
-            Some(required_bytes),
-            Some(available_bytes),
-            None,
-        ),
-        Reason::OffloadRam => ("offload_ram", None, None, None),
-        Reason::CpuSlow => ("cpu_slow", None, None, None),
-        Reason::ExperimentalAttention => ("experimental_attention", None, None, None),
-        Reason::UnprovenVram {
-            proven_bytes,
-            available_bytes,
-        } => (
-            "unproven_vram",
-            None,
-            Some(available_bytes),
-            Some(proven_bytes),
-        ),
-    };
-    ListedReason {
-        code,
-        required_bytes,
-        available_bytes,
-        proven_bytes,
-    }
-}
-
 fn append_extras(
     dir: &Path,
     catalog: &Catalog,
@@ -405,7 +355,7 @@ fn append_extras(
             filename: &filename,
             installed: true,
             catalog: false,
-            seal: estimate_by_size(bytes, facts.vram_bytes),
+            seal: seal_of(&filename, bytes, facts.vram_bytes),
             kind: listed_kind(&filename, architecture.as_deref()),
             architecture,
             path: Some(path),
@@ -434,7 +384,7 @@ fn append_packages(
             filename: &stored.open,
             installed: true,
             catalog: false,
-            seal: estimate_by_size(stored.bytes, facts.vram_bytes),
+            seal: seal_of(&stored.open, stored.bytes, facts.vram_bytes),
             architecture,
             kind,
             path: Some(path),
@@ -591,6 +541,25 @@ mod tests {
         .unwrap();
         assert_eq!(dest, qwen);
         assert!(qwen.join("qwen-image.safetensors").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn mlx_nao_fica_compativel_pelo_tamanho() {
+        let root = std::env::temp_dir().join(format!("voxel-mlx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("estilo-MLX-4bit.safetensors"), b"x").unwrap();
+        let listed = list_models(std::slice::from_ref(&root), &facts(10_000_000)).unwrap();
+        let mlx = listed
+            .iter()
+            .find(|model| model.id == "estilo-MLX-4bit.safetensors")
+            .unwrap();
+        assert_eq!(mlx.compatibility, "incompatible");
+        assert_eq!(
+            mlx.reason.as_ref().map(|reason| reason.code),
+            Some("requires_mlx")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

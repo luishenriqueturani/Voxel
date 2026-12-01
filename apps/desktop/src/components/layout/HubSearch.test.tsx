@@ -102,4 +102,17 @@ describe("HubSearch", () => {
     expect(screen.getByText("a.safetensors").closest("li")?.querySelector("img")).toBeNull();
     expect(document.querySelectorAll("img")).toHaveLength(2);
   });
+
+  it("mostra formato e recusa mlx pelo nome", async () => {
+    const onSearch = vi
+      .fn()
+      .mockResolvedValue([
+        card("lab/qwen", "qwen-image-2.1-UC-Q4_K_M.gguf", ""),
+        card("lab/qwen", "qwen-image-2.1-UC-MLX-4bit.safetensors", ""),
+      ]);
+    render(<HubSearch hfTokenConfigured={false} onSearch={onSearch} />);
+    expect(await screen.findByText("GGUF · Q4_K_M")).toBeInTheDocument();
+    expect(screen.getByText("Safetensors · MLX-4bit")).toBeInTheDocument();
+    expect(screen.getByText("Requer MLX — esta máquina não é Apple Silicon.")).toBeInTheDocument();
+  });
 });

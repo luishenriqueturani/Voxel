@@ -4,6 +4,7 @@ mod library;
 pub(crate) mod package_store;
 mod place;
 mod relocate;
+mod view;
 
 use std::time::{Duration, Instant};
 

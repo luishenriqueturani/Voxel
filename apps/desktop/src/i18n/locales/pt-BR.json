@@ -490,7 +490,7 @@
     "extrasIncluded": "Este arquivo traz só o transformer. O download inclui o VAE e os codificadores de texto do mesmo repositório.",
     "extrasBorrowed": "Este arquivo traz só o transformer do Flux.1. Ele usa o VAE, o CLIP-L e o T5 de outro Flux.1 completo instalado no Voxel.",
     "extrasLora": "Este arquivo é um LoRA. Com o Qwen Image 2.1 instalado, o Voxel usa esse modelo-base automaticamente.",
-    "unmeasuredWarning": "Este modelo não foi medido neste computador. A compatibilidade só é estimada depois do download, pelo tamanho do arquivo.",
+    "unmeasuredWarning": "Este modelo não foi medido neste computador. O formato e a quantização vêm do nome do arquivo. Depois do download, a VRAM é estimada pelo tamanho, salvo compressões que esta máquina não abre.",
     "gatedToken": "Repositório restrito. Grave o token do Hugging Face antes de baixar.",
     "roles": {
       "text_encoder": "text encoder",
@@ -511,6 +511,9 @@
     },
     "reasons": {
       "requires_cuda": "Requer CUDA — esta GPU não é NVIDIA.",
+      "requires_mlx": "Requer MLX — esta máquina não é Apple Silicon.",
+      "requires_nvfp4": "Requer NVFP4 — esta GPU não é NVIDIA recente.",
+      "unsupported_quant": "Quantização GPTQ/AWQ — o gerador 2D não abre este formato.",
       "needs_vram": "Requer {{required}} de VRAM — há {{available}}.",
       "needs_ram": "Requer {{required}} de RAM — há {{available}}.",
       "offload_ram": "O VAE fica na RAM.",
