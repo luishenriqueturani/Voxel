@@ -131,4 +131,27 @@ mod tests {
         assert!(database.compatibility_failures().unwrap().is_empty());
         assert_eq!(database.setup_flag("profile").unwrap(), None);
     }
+
+    #[test]
+    fn refazer_preserva_as_configuracoes_e_a_pasta_de_modelos() {
+        use crate::db::{Language, SettingsUpdate};
+
+        let database = migrated();
+        database
+            .update_settings(&SettingsUpdate {
+                language: Some(Language::English),
+                theme: None,
+                inhibit_sleep: None,
+                queue_finish: None,
+                models_dir: Some("/mnt/voxel".into()),
+                upscale_dir: None,
+            })
+            .unwrap();
+        database.set_setup_flag("completed", "1").unwrap();
+        database.reset_setup().unwrap();
+        let settings = database.settings().unwrap();
+        assert_eq!(settings.language, Some(Language::English));
+        assert_eq!(settings.models_dir.as_deref(), Some("/mnt/voxel"));
+        assert_eq!(database.setup_flag("completed").unwrap(), None);
+    }
 }

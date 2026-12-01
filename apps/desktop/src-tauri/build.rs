@@ -9,6 +9,7 @@ fn main() {
             "run_setup",
             "confirm_setup",
             "reset_setup",
+            "inspect_hardware",
             "image_backend_choice",
             "set_image_backend",
             "restore_image_backend",

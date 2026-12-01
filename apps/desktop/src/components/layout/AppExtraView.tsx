@@ -23,6 +23,7 @@ type AppExtraViewProps = {
   view: ExtraView;
   onBack: () => void;
   onHome: () => void;
+  onRedoSetup: () => void;
   flowCommand: FlowMenuCommand;
   section: SettingSection;
   onSectionChange: (section: SettingSection) => void;
@@ -46,6 +47,7 @@ export function AppExtraView({
   view,
   onBack,
   onHome,
+  onRedoSetup,
   flowCommand,
   section,
   onSectionChange,
@@ -118,6 +120,7 @@ export function AppExtraView({
       onFolderError={reportFailure}
       onBack={onBack}
       onHome={onHome}
+      onRedoSetup={onRedoSetup}
       environment={environment}
       onReinstallEnvironment={() => {
         void reinstallEnvironment();

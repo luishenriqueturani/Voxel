@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-use voxel_hardware::{ImageBackend, ProbeVerdict, device_for, generation_args, parse_devices};
+use voxel_hardware::{
+    ImageBackend, ProbeVerdict, device_for, generation_args, parse_devices, parse_probe_line,
+};
 
 const LIST_LIMIT: Duration = Duration::from_secs(30);
 const GENERATE_LIMIT: Duration = Duration::from_mins(3);
@@ -69,10 +71,29 @@ pub fn discover() -> SdBinaries {
 /// Roda a geração mínima num processo próprio. O override de ISA não chega no filho.
 #[must_use]
 pub fn run_probe(binary: &Path, model: &Path, backend: ImageBackend, work: &Path) -> ProbeVerdict {
+    run_probe_with(binary, model, backend, work, |_| {})
+}
+
+/// Igual a [`run_probe`], avisando cada fase da listagem e da geração.
+#[must_use]
+pub fn run_probe_with(
+    binary: &Path,
+    model: &Path,
+    backend: ImageBackend,
+    work: &Path,
+    mut note: impl FnMut(&str),
+) -> ProbeVerdict {
     if let Err(error) = std::fs::create_dir_all(work) {
         return ProbeVerdict::Failed(error.to_string());
     }
-    let listed = match command_output(binary, &["--list-devices".to_owned()], work, LIST_LIMIT) {
+    note("devices");
+    let listed = match command_output(
+        binary,
+        &["--list-devices".to_owned()],
+        work,
+        LIST_LIMIT,
+        |_| {},
+    ) {
         Ok(output) => output,
         Err(detail) => return ProbeVerdict::Failed(detail),
     };
@@ -89,7 +110,12 @@ pub fn run_probe(binary: &Path, model: &Path, backend: ImageBackend, work: &Path
     };
     let output_path = work.join("output.png");
     let args = generation_args(model, &output_path, &device);
-    let generated = match command_output(binary, &args, work, GENERATE_LIMIT) {
+    note("model");
+    let generated = match command_output(binary, &args, work, GENERATE_LIMIT, |line| {
+        if let Some(parsed) = parse_probe_line(line) {
+            note(&parsed);
+        }
+    }) {
         Ok(output) => output,
         Err(detail) => return ProbeVerdict::Failed(detail),
     };
@@ -127,6 +153,7 @@ fn command_output(
     args: &[String],
     work: &Path,
     limit: Duration,
+    mut on_line: impl FnMut(&str),
 ) -> Result<Output, String> {
     let mut command = Command::new(binary);
     command
@@ -138,11 +165,16 @@ fn command_output(
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let stdout_handle = std::thread::spawn(move || read_pipe(stdout));
-    let stderr_handle = std::thread::spawn(move || read_pipe(stderr));
-    let status = wait_for(&mut child, limit)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let tx_err = tx.clone();
+    let stdout_handle = std::thread::spawn(move || read_pipe_lines(stdout, &tx));
+    let stderr_handle = std::thread::spawn(move || read_pipe_lines(stderr, &tx_err));
+    let status = wait_for(&mut child, limit, &rx, &mut on_line)?;
     let stdout = stdout_handle.join().unwrap_or_default();
     let stderr = stderr_handle.join().unwrap_or_default();
+    while let Ok(line) = rx.try_recv() {
+        on_line(&line);
+    }
     Ok(Output {
         status,
         stdout,
@@ -150,20 +182,58 @@ fn command_output(
     })
 }
 
-fn read_pipe(pipe: Option<impl Read>) -> Vec<u8> {
+fn read_pipe_lines(pipe: Option<impl Read>, tx: &std::sync::mpsc::Sender<String>) -> Vec<u8> {
     let mut buffer = Vec::new();
-    if let Some(mut pipe) = pipe {
-        let _ = pipe.read_to_end(&mut buffer);
+    let Some(mut pipe) = pipe else {
+        return buffer;
+    };
+    let mut leftover = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        match pipe.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                buffer.extend_from_slice(&chunk[..n]);
+                leftover.extend_from_slice(&chunk[..n]);
+                flush_lines(&mut leftover, tx, false);
+            }
+        }
     }
+    flush_lines(&mut leftover, tx, true);
     buffer
+}
+
+fn flush_lines(leftover: &mut Vec<u8>, tx: &std::sync::mpsc::Sender<String>, finish: bool) {
+    let mut start = 0;
+    for index in 0..leftover.len() {
+        if leftover[index] == b'\n' || leftover[index] == b'\r' {
+            if index > start {
+                let _ = tx.send(String::from_utf8_lossy(&leftover[start..index]).into_owned());
+            }
+            start = index + 1;
+        }
+    }
+    if finish {
+        if start < leftover.len() {
+            let _ = tx.send(String::from_utf8_lossy(&leftover[start..]).into_owned());
+        }
+        leftover.clear();
+        return;
+    }
+    leftover.drain(..start);
 }
 
 fn wait_for(
     child: &mut std::process::Child,
     limit: Duration,
+    lines: &std::sync::mpsc::Receiver<String>,
+    on_line: &mut impl FnMut(&str),
 ) -> Result<std::process::ExitStatus, String> {
     let started = Instant::now();
     loop {
+        while let Ok(line) = lines.try_recv() {
+            on_line(&line);
+        }
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) if started.elapsed() > limit => {
@@ -243,6 +313,8 @@ if [ "$1" = "--list-devices" ]; then
   printf 'Vulkan0\tGPU\n'
   exit 0
 fi
+printf 'loading model from modelo\n'
+printf '|==== 2/4 - 1.50it/s\r'
 prev=""
 for arg in "$@"; do
   if [ "$prev" = "-o" ]; then
@@ -254,13 +326,18 @@ done
 exit 0
 "#,
         );
-        let passed = run_probe(
+        let mut notes = Vec::new();
+        let passed = run_probe_with(
             &ok,
             Path::new("modelo"),
             ImageBackend::Vulkan,
             &dir.join("ok-work"),
+            |note| notes.push(note.to_owned()),
         );
         assert_eq!(passed, ProbeVerdict::Passed);
+        assert!(notes.iter().any(|note| note == "devices"));
+        assert!(notes.iter().any(|note| note == "model"));
+        assert!(notes.iter().any(|note| note == "sample:2/4"));
 
         let missing = script(
             &dir,

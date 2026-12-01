@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppExtraView } from "./components/layout/AppExtraView";
 import { ErrorModal } from "./components/layout/ErrorModal";
+import { HardwareChangeNotice } from "./components/layout/HardwareChangeNotice";
 import { PowerNotice } from "./components/layout/PowerNotice";
 import type { GenerationParams, OutputMode } from "./components/layout/PromptPanel";
 import type { SettingSection } from "./components/layout/SettingsView";
@@ -19,10 +20,11 @@ import { useMeshDrop } from "./hooks/useMeshDrop";
 import { usePanelModels } from "./hooks/usePanelModels";
 import { usePromptTemplates } from "./hooks/usePromptTemplates";
 import { usePythonEnvironment } from "./hooks/usePythonEnvironment";
+import { useSetupSession } from "./hooks/useSetupSession";
 import { blankEdit } from "./lib/edit";
 import { type FlowMenuCommand, IDLE_FLOW_COMMAND } from "./lib/flow";
 import { applyTheme, LANGUAGE_KEY, resolveTheme, type Theme } from "./lib/preferences";
-import { mergeStep, prefersDark, SUMMARY_KEYS } from "./lib/shell";
+import { prefersDark, SUMMARY_KEYS } from "./lib/shell";
 import { loadImageBackend, restoreImageBackend, saveImageBackend } from "./native/backend";
 import type { ErrorNotice } from "./native/errors";
 import { openLocalPath } from "./native/files";
@@ -38,30 +40,14 @@ import { companionObj, type GalleryItem, isMeshItem } from "./native/history";
 import { type ListedModel, loadModels } from "./native/models";
 import { loadPowerNotice } from "./native/power";
 import { loadStoredSettings, saveStoredSettings } from "./native/settings";
-import {
-  confirmSetup,
-  listenToSetup,
-  loadSetupStatus,
-  type ProfileCatalog,
-  runSetup,
-  type SetupChoices,
-  type SetupStep,
-} from "./native/setup";
 import { loadMachineStatus, type MachineStatus } from "./native/status";
 import { loadHfTokenStatus } from "./native/token";
 
 export default function App() {
   const { t, i18n } = useTranslation();
   const { view, setView, goBack, goHome } = useAppView();
+  const setup = useSetupSession(view, setView);
   const [flowCommand, setFlowCommand] = useState<FlowMenuCommand>(IDLE_FLOW_COMMAND);
-  const [setupSteps, setSetupSteps] = useState<SetupStep[]>([]);
-  const [catalog, setCatalog] = useState<ProfileCatalog[]>([]);
-  const [setupBackend, setSetupBackend] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [confirmOutcome, setConfirmOutcome] = useState<string | null>(null);
-  const [confirmDetail, setConfirmDetail] = useState("");
-  const [setupRun, setSetupRun] = useState(0);
   const [section, setSection] = useState<SettingSection>("general");
   const [theme, setTheme] = useState<Theme>(() =>
     resolveTheme(localStorage.getItem("voxel.theme"), prefersDark()),
@@ -232,42 +218,6 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadSetupStatus().then((status) => {
-      if (!cancelled && status !== null && !status.completed) {
-        setView("welcome");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [setView]);
-
-  useEffect(() => {
-    if (view !== "welcome") {
-      return;
-    }
-    const generation = setupRun;
-    let cancelled = false;
-    const stopPromise = listenToSetup((step) => {
-      if (!cancelled) {
-        setSetupSteps((current) => mergeStep(current, step));
-      }
-    });
-    void runSetup().then((status) => {
-      if (!cancelled && generation === setupRun && status !== null && status.steps.length > 0) {
-        setSetupSteps(status.steps);
-        setCatalog(status.catalog);
-        setSetupBackend(status.backend);
-      }
-    });
-    return () => {
-      cancelled = true;
-      void stopPromise.then((stop) => stop());
-    };
-  }, [view, setupRun]);
-
-  useEffect(() => {
-    let cancelled = false;
     void loadPowerNotice().then((gpu) => {
       if (!cancelled) {
         setPowerGpu(gpu);
@@ -351,20 +301,6 @@ export default function App() {
     setNotice(next);
   });
 
-  async function onConfirm(choices: SetupChoices) {
-    setConfirming(true);
-    setConfirmOutcome(null);
-    const result = await confirmSetup(choices);
-    setConfirming(false);
-    if (result === null) {
-      return;
-    }
-    setConfirmOutcome(result.outcome);
-    setConfirmDetail(result.detail);
-    if (result.image !== null) {
-      setPreview(result.image);
-    }
-  }
   function chooseImageBackend(backend: string) {
     setImageBackend(backend);
     void saveImageBackend(backend);
@@ -409,12 +345,9 @@ export default function App() {
     setLibrary,
     reportFailure,
     setParams,
-    setSetupSteps,
-    setCatalog,
-    setPreview,
-    setConfirmOutcome,
-    setConfirmDetail,
-    setSetupRun,
+    redoSetup: () => {
+      void setup.redoSetup();
+    },
     selectedPath: selected?.path ?? null,
     selectedSeed: selected?.seed ?? null,
     previewSrc: shown,
@@ -430,17 +363,25 @@ export default function App() {
         {powerGpu !== null ? (
           <PowerNotice gpu={powerGpu} onDismiss={() => setPowerGpu(null)} />
         ) : null}
+        {view !== "welcome" ? (
+          <HardwareChangeNotice
+            change={setup.change}
+            onRedo={() => void setup.redoSetup()}
+            onDismiss={setup.dismissChange}
+          />
+        ) : null}
         {view === "welcome" ? (
           <WelcomeView
-            steps={setupSteps}
-            catalog={catalog}
-            backend={setupBackend}
-            confirming={confirming}
-            image={preview}
-            outcome={confirmOutcome}
-            detail={confirmDetail}
-            onConfirm={(choices) => void onConfirm(choices)}
-            onContinue={() => setView("workspace")}
+            steps={setup.steps}
+            catalog={setup.catalog}
+            backend={setup.backend}
+            confirming={setup.confirming}
+            image={setup.image}
+            outcome={setup.outcome}
+            detail={setup.detail}
+            change={setup.change}
+            onConfirm={(choices) => void setup.onConfirm(choices)}
+            onContinue={setup.onContinue}
           />
         ) : view === "workspace" ? (
           <WorkspaceView
@@ -541,6 +482,7 @@ export default function App() {
             view={view}
             onBack={goBack}
             onHome={goHome}
+            onRedoSetup={() => void setup.redoSetup()}
             flowCommand={flowCommand}
             section={section}
             onSectionChange={setSection}

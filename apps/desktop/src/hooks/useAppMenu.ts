@@ -9,8 +9,6 @@ import { openLocalPath } from "../native/files";
 import { cancelGeneration, copyPreview, saveGeneratedImage } from "../native/generation";
 import { importLocalModel, type ListedModel, loadModels, modelsDirectory } from "../native/models";
 import { toggleQueuePause } from "../native/queue";
-import type { ProfileCatalog, SetupStep } from "../native/setup";
-import { resetSetup } from "../native/setup";
 import { useNativeMenu } from "./useNativeMenu";
 
 type AppMenuInput = {
@@ -26,12 +24,7 @@ type AppMenuInput = {
   setLibrary: (models: ListedModel[]) => void;
   reportFailure: (error: unknown) => void;
   setParams: Dispatch<SetStateAction<GenerationParams>>;
-  setSetupSteps: Dispatch<SetStateAction<SetupStep[]>>;
-  setCatalog: Dispatch<SetStateAction<ProfileCatalog[]>>;
-  setPreview: Dispatch<SetStateAction<string | null>>;
-  setConfirmOutcome: Dispatch<SetStateAction<string | null>>;
-  setConfirmDetail: Dispatch<SetStateAction<string>>;
-  setSetupRun: Dispatch<SetStateAction<number>>;
+  redoSetup: () => void;
   selectedPath: string | null;
   selectedSeed: number | null;
   previewSrc: string | null;
@@ -69,15 +62,7 @@ export function useAppMenu(input: AppMenuInput): void {
           input.requestGeneration(seed);
         }
       } else if (action === "redo-setup") {
-        void resetSetup().then(() => {
-          input.setSetupSteps([]);
-          input.setCatalog([]);
-          input.setPreview(null);
-          input.setConfirmOutcome(null);
-          input.setConfirmDetail("");
-          input.setSetupRun((current) => current + 1);
-          input.setView("welcome");
-        });
+        input.redoSetup();
       } else if (action === "open-image") {
         input.openImage();
       } else if (action === "remove-background") {

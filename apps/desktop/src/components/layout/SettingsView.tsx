@@ -4,6 +4,7 @@ import { queuedDownloadIds, useDownloadQueue } from "../../downloads/DownloadPro
 import type { Theme } from "../../lib/preferences";
 import type { ListedModel } from "../../native/models";
 import type { PythonProgress } from "../../native/pythonEnv";
+import { Button } from "../ui/button";
 import { EnvironmentSection } from "./EnvironmentSection";
 import { ExecutionSection } from "./ExecutionSection";
 import { ExtraViewHeader } from "./ExtraViewHeader";
@@ -52,6 +53,7 @@ type SettingsViewProps = {
   onFolderError?: (error: unknown) => void;
   onBack: () => void;
   onHome: () => void;
+  onRedoSetup: () => void;
   environment: PythonProgress | null;
   onReinstallEnvironment: () => void;
   onRemoveEnvironment: () => void;
@@ -80,6 +82,7 @@ export function SettingsView({
   onFolderError,
   onBack,
   onHome,
+  onRedoSetup,
   environment,
   onReinstallEnvironment,
   onRemoveEnvironment,
@@ -178,6 +181,10 @@ export function SettingsView({
                 backend: t(`setup.backends.${recommendedBackend ?? "vulkan"}`),
               })}
             </p>
+            <p className="text-zinc-500">{t("settings.redoSetupHint")}</p>
+            <Button variant="ghost" className="self-start" onClick={onRedoSetup}>
+              {t("menu.help.redoSetup")}
+            </Button>
           </div>
         ) : section === "models" ? (
           <ModelsSection

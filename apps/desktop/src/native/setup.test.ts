@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { confirmSetup, listenToSetup, loadSetupStatus, resetSetup, runSetup } from "./setup";
+import {
+  confirmSetup,
+  inspectHardware,
+  listenToSetup,
+  loadSetupStatus,
+  resetSetup,
+  runSetup,
+} from "./setup";
 
 const tauri = vi.hoisted(() => ({ inside: true }));
 
@@ -56,7 +63,26 @@ describe("setup no Tauri", () => {
     await expect(runSetup()).resolves.toBeNull();
     await expect(confirmSetup({ models: [], profile: null, backend: null })).resolves.toBeNull();
     await resetSetup();
+    await expect(inspectHardware()).resolves.toBeNull();
     await expect(listenToSetup(() => undefined)).resolves.toBeTypeOf("function");
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("lê o aviso de hardware quando o retrato mudou", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({
+      gpu: "RTX 4070",
+      driver: null,
+      rocm: "6.4",
+      profile: "avancado",
+      previousProfile: "intermediario",
+    });
+    await expect(inspectHardware()).resolves.toEqual({
+      gpu: "RTX 4070",
+      driver: null,
+      rocm: "6.4",
+      profile: "avancado",
+      previousProfile: "intermediario",
+    });
+    expect(invoke).toHaveBeenCalledWith("inspect_hardware");
   });
 });

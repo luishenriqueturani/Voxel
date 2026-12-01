@@ -355,8 +355,8 @@ Coisas novas. A pasta de modelos vem primeiro: `~/.local/share/voxel/models` est
 ## Fase 5 — Polimento da 1.0
 
 - [x] Tela de diagnóstico com relatório copiável (hardware, ISA, driver, backend, versões, combinações que falharam, últimos erros) (§6.8). Mesma tela de Configurações → Logs; o menu Ajuda abre essa seção
-- [ ] Botão "Refazer setup de hardware" (Configurações e Ajuda), limpando a memória de compatibilidade e preservando modelos (§6.7)
-- [ ] Verificação rápida de hardware na inicialização e aviso de mudança (GPU, driver, ROCm)
+- [x] Botão "Refazer setup de hardware" (Configurações e Ajuda), limpando a memória de compatibilidade e preservando modelos (§6.7)
+- [x] Verificação rápida de hardware na inicialização e aviso de mudança (GPU, driver, ROCm)
 - [ ] Ações "Tentar novamente com configuração segura" no modal de erro ligadas aos fallbacks
 - [x] Botão "Pesquisar este erro" no modal: monta a consulta (GPU, ISA, ROCm/HIP, sinal, stderr) e abre o navegador; confirma que não envia prompt nem imagem (`docs/PLANEJAMENTO.md` §8.4, nível 0)
 - [x] Checagens locais antes de gerar e no modal de erro: família do arquivo vs preset (Qwen com config de Flux, etc.), partes faltando, sampler e backend (`docs/PLANEJAMENTO.md` §8.5)

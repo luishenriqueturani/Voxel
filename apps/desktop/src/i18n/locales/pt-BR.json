@@ -244,6 +244,7 @@
     },
     "backend": "Backend de imagem",
     "recommended": "Recomendado pelo setup: {{backend}}",
+    "redoSetupHint": "Refaz a detecção e os testes. A memória do que quebrou é apagada. Os modelos já baixados ficam.",
     "envState": "Estado: {{state}}",
     "envAbsent": "não instalado",
     "envReady": "pronto ({{backend}})",
@@ -634,9 +635,22 @@
     "body": "A {{gpu}} usa o conector 12V-2x6, com relatos de derretimento. Recomendamos limitar a potência da placa a 300 W.",
     "dismiss": "Entendi"
   },
+  "hardwareChange": {
+    "body": "O hardware mudou. Recomendamos refazer o setup.",
+    "gpu": "GPU nova detectada: {{gpu}}.",
+    "driver": "Driver atualizado: {{driver}}.",
+    "rocm": "ROCm atualizado: {{rocm}}.",
+    "profile": "Novo perfil: {{profile}}.",
+    "dismiss": "Agora não"
+  },
   "setup": {
     "title": "Bem-vindo ao Voxel",
     "lead": "O Voxel lê o hardware e testa uma geração mínima em cada backend de imagem, com o VAE em fp16, num processo separado.",
+    "changeGpu": "GPU nova detectada: {{gpu}}.",
+    "changeDriver": "Driver atualizado: {{driver}}.",
+    "changeRocm": "ROCm atualizado: {{rocm}}.",
+    "changeProfile": "Novo perfil: {{profile}}.",
+    "changeModels": "Deseja baixar os modelos recomendados?",
     "progress": "Progresso do setup",
     "continue": "Continuar",
     "models": "Modelos sugeridos",
@@ -647,6 +661,10 @@
     "backendLabel": "Backend",
     "generate": "Gerar imagem de teste",
     "generating": "Gerando a imagem de teste",
+    "detecting": "Detectando o hardware",
+    "testImage": "Imagem de teste",
+    "testPrompt": "Prompt: {{prompt}}",
+    "testDevices": "Listando os dispositivos",
     "preview": "Imagem de teste",
     "model": {
       "sd15": "Stable Diffusion 1.5",

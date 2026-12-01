@@ -16,6 +16,7 @@
     "allow-run-setup",
     "allow-confirm-setup",
     "allow-reset-setup",
+    "allow-inspect-hardware",
     "allow-image-backend-choice",
     "allow-set-image-backend",
     "allow-restore-image-backend",

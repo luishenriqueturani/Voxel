@@ -98,4 +98,50 @@ describe("boas-vindas do setup", () => {
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     expect(onContinue).toHaveBeenCalledOnce();
   });
+
+  it("explica a GPU nova e pergunta pelos modelos", () => {
+    render(
+      <WelcomeView
+        {...props}
+        change={{
+          gpu: "RTX 4070",
+          driver: null,
+          rocm: null,
+          profile: "avancado",
+          previousProfile: "intermediario",
+        }}
+        onConfirm={vi.fn()}
+        onContinue={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("GPU nova detectada: RTX 4070");
+    expect(screen.getByRole("status")).toHaveTextContent("Novo perfil: Avançado");
+    expect(screen.getByRole("status")).toHaveTextContent("Deseja baixar os modelos recomendados?");
+  });
+
+  it("mostra detecção enquanto o hardware ainda não chegou", () => {
+    render(
+      <WelcomeView {...props} steps={[]} catalog={[]} onConfirm={vi.fn()} onContinue={vi.fn()} />,
+    );
+    expect(screen.getByText("Detectando o hardware")).toBeInTheDocument();
+    expect(screen.getByText("testando")).toBeInTheDocument();
+  });
+
+  it("mostra o prompt e o progresso da imagem de teste", () => {
+    render(
+      <WelcomeView
+        {...props}
+        confirming
+        steps={[...steps, { id: "test", state: "running", detail: "sample:2/4" }]}
+        onConfirm={vi.fn()}
+        onContinue={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Prompt: a red apple on a white background")).toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Gerando a imagem de teste");
+    expect(status).toHaveTextContent("Amostrando");
+    expect(status).toHaveTextContent("50%");
+    expect(screen.getByRole("button", { name: "Gerando a imagem de teste" })).toBeDisabled();
+  });
 });

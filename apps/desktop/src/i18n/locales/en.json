@@ -244,6 +244,7 @@
     },
     "backend": "Image backend",
     "recommended": "Recommended by setup: {{backend}}",
+    "redoSetupHint": "Runs detection and tests again. Compatibility memory is cleared. Downloaded models stay.",
     "envState": "State: {{state}}",
     "envAbsent": "not installed",
     "envReady": "ready ({{backend}})",
@@ -634,9 +635,22 @@
     "body": "The {{gpu}} uses the 12V-2x6 connector, which has melt reports. A 300 W power limit is recommended.",
     "dismiss": "Got it"
   },
+  "hardwareChange": {
+    "body": "The hardware changed. We recommend running the hardware setup again.",
+    "gpu": "New GPU detected: {{gpu}}.",
+    "driver": "Updated driver: {{driver}}.",
+    "rocm": "Updated ROCm: {{rocm}}.",
+    "profile": "New profile: {{profile}}.",
+    "dismiss": "Not now"
+  },
   "setup": {
     "title": "Welcome to Voxel",
     "lead": "Voxel reads the hardware and runs a minimal generation on each image backend, with the VAE in fp16, in a separate process.",
+    "changeGpu": "New GPU detected: {{gpu}}.",
+    "changeDriver": "Updated driver: {{driver}}.",
+    "changeRocm": "Updated ROCm: {{rocm}}.",
+    "changeProfile": "New profile: {{profile}}.",
+    "changeModels": "Do you want to download the recommended models?",
     "progress": "Setup progress",
     "continue": "Continue",
     "models": "Suggested models",
@@ -647,6 +661,10 @@
     "backendLabel": "Backend",
     "generate": "Generate a test image",
     "generating": "Generating the test image",
+    "detecting": "Detecting hardware",
+    "testImage": "Test image",
+    "testPrompt": "Prompt: {{prompt}}",
+    "testDevices": "Listing devices",
     "preview": "Test image",
     "model": {
       "sd15": "Stable Diffusion 1.5",

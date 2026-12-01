@@ -17,6 +17,7 @@ mod report;
 mod rocm;
 mod sensors;
 mod setup;
+mod signature;
 mod suggestions;
 
 pub use compat::{Combination, CompatibilityMemory, Failure};
@@ -35,9 +36,11 @@ pub use sensors::{
     parse_byte_count, parse_cpu_times, vram_bytes,
 };
 pub use setup::{
-    Attempt, AttemptState, ImageSetup, ProbeVerdict, SETUP_CONFIGURATION, SETUP_MODEL, device_for,
-    generation_args, hardware_line, image_setup, parse_devices,
+    Attempt, AttemptState, ImageSetup, ProbeVerdict, SETUP_CONFIGURATION, SETUP_MODEL,
+    SETUP_TEST_PROMPT, device_for, generation_args, hardware_line, image_setup, parse_devices,
+    parse_probe_line,
 };
+pub use signature::{HardwareShift, HardwareSignature, shift};
 pub use suggestions::{ModelSuggestion, suggestions_for};
 
 /// Lê a máquina em que o processo está rodando.

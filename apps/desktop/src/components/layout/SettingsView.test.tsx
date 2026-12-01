@@ -7,6 +7,7 @@ describe("configurações de hardware", () => {
   it("troca o backend e mostra o recomendado", async () => {
     const user = userEvent.setup();
     const onImageBackendChange = vi.fn();
+    const onRedoSetup = vi.fn();
     render(
       <SettingsView
         section="hardware"
@@ -26,6 +27,7 @@ describe("configurações de hardware", () => {
         onImport={vi.fn()}
         onBack={vi.fn()}
         onHome={vi.fn()}
+        onRedoSetup={onRedoSetup}
         environment={null}
         onReinstallEnvironment={vi.fn()}
         onRemoveEnvironment={vi.fn()}
@@ -45,6 +47,8 @@ describe("configurações de hardware", () => {
       expect(screen.getByRole("button", { name: section }).querySelector("svg")).not.toBeNull();
     }
     expect(screen.getByText("Recomendado pelo setup: Vulkan")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Refazer setup de hardware" }));
+    expect(onRedoSetup).toHaveBeenCalledOnce();
     await user.selectOptions(screen.getByRole("combobox", { name: "Backend de imagem" }), "cpu");
     expect(onImageBackendChange).toHaveBeenCalledWith("cpu");
   });
@@ -74,6 +78,7 @@ describe("token do Hugging Face", () => {
         onImport={vi.fn()}
         onBack={vi.fn()}
         onHome={vi.fn()}
+        onRedoSetup={vi.fn()}
         environment={null}
         onReinstallEnvironment={vi.fn()}
         onRemoveEnvironment={vi.fn()}

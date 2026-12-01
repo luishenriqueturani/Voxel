@@ -11,6 +11,9 @@ pub const SETUP_MODEL: &str = "sd15";
 /// Configuração que o teste exercita: VAE em fp16, 512 px, 4 passos, Euler A.
 pub const SETUP_CONFIGURATION: &str = "vae-f16;512x512;steps=4;euler_a";
 
+/// Prompt da imagem de teste do setup.
+pub const SETUP_TEST_PROMPT: &str = "a red apple on a white background";
+
 /// Resultado de um processo de teste.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbeVerdict {
@@ -110,7 +113,7 @@ pub fn generation_args(model: &Path, output: &Path, device: &str) -> Vec<String>
         "-m".to_owned(),
         model.display().to_string(),
         "-p".to_owned(),
-        "a red square on a white background".to_owned(),
+        SETUP_TEST_PROMPT.to_owned(),
         "-o".to_owned(),
         output.display().to_string(),
         "--steps".to_owned(),
@@ -151,6 +154,63 @@ pub fn parse_devices(text: &str) -> Vec<String> {
             (!name.is_empty()).then(|| name.to_owned())
         })
         .collect()
+}
+
+/// Interpreta uma linha do `sd-cli` durante a geração mínima.
+#[must_use]
+pub fn parse_probe_line(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    if let Some(fraction) = probe_fraction(&lower) {
+        return Some(format!("sample:{fraction}"));
+    }
+    if probe_contains(
+        &lower,
+        &[
+            "clip",
+            "tokenizer",
+            "tokenize",
+            "t5xxl",
+            "llm",
+            "recode",
+            "text encoder",
+            "text_encoder",
+        ],
+    ) {
+        return Some("prompt".to_owned());
+    }
+    if probe_contains(
+        &lower,
+        &[
+            "loading model",
+            "loading tensor",
+            "apply lora",
+            "load lora",
+            "diffusion model",
+            "unet",
+        ],
+    ) {
+        return Some("model".to_owned());
+    }
+    None
+}
+
+fn probe_contains(text: &str, keys: &[&str]) -> bool {
+    keys.iter().any(|key| text.contains(key))
+}
+
+fn probe_fraction(text: &str) -> Option<String> {
+    for token in text.split_whitespace() {
+        let Some((step, total)) = token.split_once('/') else {
+            continue;
+        };
+        let (Ok(step), Ok(total)) = (step.parse::<u32>(), total.parse::<u32>()) else {
+            continue;
+        };
+        if total > 0 && step <= total {
+            return Some(format!("{step}/{total}"));
+        }
+    }
+    None
 }
 
 /// Dispositivo da lista cujo nome corresponde ao backend.
@@ -299,6 +359,7 @@ mod tests {
         assert!(args.contains(&"--backend".to_owned()));
         assert!(args.contains(&"Vulkan0".to_owned()));
         assert!(args.contains(&"4".to_owned()));
+        assert!(args.contains(&SETUP_TEST_PROMPT.to_owned()));
         assert!(!args.contains(&"--flash-attn".to_owned()));
         let rocm = generation_args(Path::new("modelo"), Path::new("saida.png"), "ROCm0");
         assert!(
@@ -329,5 +390,22 @@ mod tests {
         let report = machine(vec![gpu("AMD Radeon RX 7600", Vendor::Amd, None)], false);
         assert_eq!(hardware_line(&report), "AMD Radeon RX 7600 · 32 GiB");
         assert_eq!(hardware_line(&machine(Vec::new(), false)), "CPU · 32 GiB");
+    }
+
+    #[test]
+    fn a_linha_do_sd_cli_vira_fase_da_imagem_de_teste() {
+        assert_eq!(
+            parse_probe_line("loading model from /tmp/sd.safetensors").as_deref(),
+            Some("model")
+        );
+        assert_eq!(
+            parse_probe_line("CLIP: loading from tokenizer.json").as_deref(),
+            Some("prompt")
+        );
+        assert_eq!(
+            parse_probe_line("|==== 2/4 - 1.50it/s").as_deref(),
+            Some("sample:2/4")
+        );
+        assert_eq!(parse_probe_line("ggml_vulkan: Found 1"), None);
     }
 }

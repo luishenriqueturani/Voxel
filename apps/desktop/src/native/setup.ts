@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 
 export const SETUP_EVENT = "setup://progress";
 
+export const SETUP_TEST_PROMPT = "a red apple on a white background";
+
 export type SetupStep = {
   id: string;
   state: string;
@@ -33,6 +35,14 @@ export type SetupChoices = {
   models: string[];
   profile: string | null;
   backend: string | null;
+};
+
+export type HardwareChange = {
+  gpu: string | null;
+  driver: string | null;
+  rocm: string | null;
+  profile: string;
+  previousProfile: string | null;
 };
 
 export type SetupConfirmation = {
@@ -105,6 +115,30 @@ export async function resetSetup(): Promise<void> {
     return;
   }
   await invoke("reset_setup");
+}
+
+function asHardwareChange(value: unknown): HardwareChange | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const row = value as HardwareChange;
+  if (typeof row.profile !== "string") {
+    return null;
+  }
+  return {
+    gpu: typeof row.gpu === "string" && row.gpu !== "" ? row.gpu : null,
+    driver: typeof row.driver === "string" && row.driver !== "" ? row.driver : null,
+    rocm: typeof row.rocm === "string" && row.rocm !== "" ? row.rocm : null,
+    profile: row.profile,
+    previousProfile: typeof row.previousProfile === "string" ? row.previousProfile : null,
+  };
+}
+
+export async function inspectHardware(): Promise<HardwareChange | null> {
+  if (!isTauri()) {
+    return null;
+  }
+  return asHardwareChange(await invoke("inspect_hardware"));
 }
 
 export async function listenToSetup(onStep: (step: SetupStep) => void): Promise<() => void> {

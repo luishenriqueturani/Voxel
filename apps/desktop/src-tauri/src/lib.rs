@@ -5,6 +5,7 @@ mod debug_log;
 mod diagnosis;
 mod flows;
 mod generate;
+mod hardware_change;
 mod history;
 mod image_job;
 mod inhibit;
@@ -65,6 +66,7 @@ pub fn run() {
             run_setup,
             confirm_setup,
             reset_setup,
+            inspect_hardware,
             image_backend_choice,
             set_image_backend,
             restore_image_backend,
@@ -207,37 +209,57 @@ fn setup_status(database: State<'_, Database>) -> Result<SetupSnapshot, String> 
     setup::status(&database)
 }
 
+/// Fora da thread da janela, para a lista de passos pintar durante os testes.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-fn run_setup(
-    app: AppHandle,
-    database: State<'_, Database>,
-    gate: State<'_, SetupGate>,
-) -> Result<SetupSnapshot, String> {
-    let _hold = gate.0.lock().map_err(|_| "setup ocupado".to_owned())?;
-    if setup::status(&database)?.completed {
-        return setup::status(&database);
-    }
-    setup::execute(&database, &discover(), |step| {
-        let _ = app.emit("setup://progress", step);
+async fn run_setup(app: AppHandle, database: State<'_, Database>) -> Result<SetupSnapshot, String> {
+    let database = database.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let gate = app.state::<SetupGate>();
+        let _hold = gate.0.lock().map_err(|_| "setup ocupado".to_owned())?;
+        if setup::status(&database)?.completed {
+            return setup::status(&database);
+        }
+        setup::execute(&database, &discover(), |step| {
+            let _ = app.emit("setup://progress", step);
+        })
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
+/// Fora da thread da janela, para o progresso da imagem de teste pintar.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-fn confirm_setup(
+async fn confirm_setup(
+    app: AppHandle,
     database: State<'_, Database>,
-    gate: State<'_, SetupGate>,
     choices: SetupChoices,
 ) -> Result<SetupConfirmation, String> {
-    let _hold = gate.0.lock().map_err(|_| "setup ocupado".to_owned())?;
-    setup::confirm(&database, &discover(), &choices)
+    let database = database.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let gate = app.state::<SetupGate>();
+        let _hold = gate.0.lock().map_err(|_| "setup ocupado".to_owned())?;
+        setup::confirm(&database, &discover(), &choices, |step| {
+            let _ = app.emit("setup://progress", step);
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 fn reset_setup(database: State<'_, Database>) -> Result<(), String> {
     database.reset_setup().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn inspect_hardware(
+    database: State<'_, Database>,
+) -> Result<Option<hardware_change::HardwareChange>, String> {
+    hardware_change::inspect(&database)
 }
 
 #[tauri::command]
