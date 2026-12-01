@@ -54,7 +54,7 @@ describe("biblioteca de templates", () => {
   it("abre o cadastro vazio, guia a ênfase e grava ao salvar", async () => {
     store.rows = [];
     const user = userEvent.setup();
-    render(<TemplatesView onBack={vi.fn()} />);
+    render(<TemplatesView onBack={vi.fn()} onHome={vi.fn()} />);
     expect(screen.getByText("Nenhum template")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Como escrever o template" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ênfase: destacar uma parte" })).toBeInTheDocument();

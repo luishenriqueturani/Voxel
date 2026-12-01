@@ -1,9 +1,9 @@
-import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueueJob } from "../../hooks/useQueueJob";
 import { loadUnfinishedQueueJobs, type QueueJob, resumeQueueJob } from "../../native/queue";
 import { Button } from "../ui/button";
+import { ExtraViewHeader } from "./ExtraViewHeader";
 import { QueueControls } from "./QueueControls";
 import { QueueLivePreview } from "./QueueLivePreview";
 import { QueuePicks } from "./QueuePicks";
@@ -11,6 +11,7 @@ import { QueueReport } from "./QueueReport";
 
 type QueueViewProps = {
   onBack: () => void;
+  onHome: () => void;
 };
 
 function jobStatusKey(status: string): "paused" | "running" | "pending" {
@@ -23,7 +24,7 @@ function jobStatusKey(status: string): "paused" | "running" | "pending" {
   return "pending";
 }
 
-export function QueueView({ onBack }: QueueViewProps) {
+export function QueueView({ onBack, onHome }: QueueViewProps) {
   const { t } = useTranslation();
   const { job, failure, run, refresh } = useQueueJob(true);
   const [jobs, setJobs] = useState<QueueJob[]>([]);
@@ -65,12 +66,7 @@ export function QueueView({ onBack }: QueueViewProps) {
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-        <div>
-          <Button variant="ghost" onClick={onBack}>
-            <ChevronLeft aria-hidden="true" size={16} />
-            {t("settings.back")}
-          </Button>
-        </div>
+        <ExtraViewHeader onBack={onBack} onHome={onHome} />
         <h1 className="text-lg font-semibold">{t("queue.title")}</h1>
         {failure !== null ? <p role="alert">{failure}</p> : null}
         {pickFailure !== null ? <p role="alert">{pickFailure}</p> : null}

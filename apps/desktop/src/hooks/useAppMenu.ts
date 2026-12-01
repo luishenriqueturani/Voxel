@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useCallback } from "react";
 import type { GenerationParams } from "../components/layout/PromptPanel";
 import type { SettingSection } from "../components/layout/SettingsView";
+import type { AppView } from "../lib/appView";
 import type { FlowMenuCommand } from "../lib/flow";
 import { actionForMenu } from "../lib/menu";
 import type { Theme } from "../lib/preferences";
@@ -11,8 +12,6 @@ import { toggleQueuePause } from "../native/queue";
 import type { ProfileCatalog, SetupStep } from "../native/setup";
 import { resetSetup } from "../native/setup";
 import { useNativeMenu } from "./useNativeMenu";
-
-type AppView = "workspace" | "settings" | "welcome" | "templates" | "flows" | "queue";
 
 type AppMenuInput = {
   setView: (view: AppView) => void;

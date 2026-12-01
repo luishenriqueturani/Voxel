@@ -1,21 +1,12 @@
-import {
-  Box,
-  Boxes,
-  ChevronLeft,
-  Cpu,
-  type LucideIcon,
-  Play,
-  ScrollText,
-  Settings,
-} from "lucide-react";
+import { Box, Boxes, Cpu, type LucideIcon, Play, ScrollText, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { queuedDownloadIds, useDownloadQueue } from "../../downloads/DownloadProvider";
 import type { Theme } from "../../lib/preferences";
 import type { ListedModel } from "../../native/models";
 import type { PythonProgress } from "../../native/pythonEnv";
-import { Button } from "../ui/button";
 import { EnvironmentSection } from "./EnvironmentSection";
 import { ExecutionSection } from "./ExecutionSection";
+import { ExtraViewHeader } from "./ExtraViewHeader";
 import { LogsSection } from "./LogsSection";
 import { ModelsSection } from "./ModelsSection";
 import { UpscaleFolder } from "./UpscaleFolder";
@@ -60,6 +51,7 @@ type SettingsViewProps = {
   onFolderChanged?: () => void;
   onFolderError?: (error: unknown) => void;
   onBack: () => void;
+  onHome: () => void;
   environment: PythonProgress | null;
   onReinstallEnvironment: () => void;
   onRemoveEnvironment: () => void;
@@ -87,6 +79,7 @@ export function SettingsView({
   onFolderChanged,
   onFolderError,
   onBack,
+  onHome,
   environment,
   onReinstallEnvironment,
   onRemoveEnvironment,
@@ -101,10 +94,7 @@ export function SettingsView({
         className="flex w-56 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800"
       >
         <div className="shrink-0 border-b border-zinc-200 p-3 dark:border-zinc-800">
-          <Button variant="ghost" className="w-full justify-start" onClick={onBack}>
-            <ChevronLeft aria-hidden="true" size={16} />
-            {t("settings.back")}
-          </Button>
+          <ExtraViewHeader onBack={onBack} onHome={onHome} />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
           {SETTING_SECTIONS.map((item) => {

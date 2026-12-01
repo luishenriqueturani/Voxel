@@ -25,6 +25,7 @@ describe("configurações de hardware", () => {
         onOpenFolder={vi.fn()}
         onImport={vi.fn()}
         onBack={vi.fn()}
+        onHome={vi.fn()}
         environment={null}
         onReinstallEnvironment={vi.fn()}
         onRemoveEnvironment={vi.fn()}
@@ -35,6 +36,7 @@ describe("configurações de hardware", () => {
     const nav = screen.getByRole("navigation", { name: "Configurações" });
     expect(back.querySelector("svg")).not.toBeNull();
     expect(nav).toContainElement(back);
+    expect(nav).toContainElement(screen.getByRole("button", { name: "Tela inicial" }));
     expect(back.closest(".overflow-y-auto")).toBeNull();
     expect(screen.getByRole("button", { name: "Hardware" }).closest(".overflow-y-auto")).toBe(
       nav.querySelector(".overflow-y-auto"),
@@ -71,6 +73,7 @@ describe("token do Hugging Face", () => {
         onOpenFolder={vi.fn()}
         onImport={vi.fn()}
         onBack={vi.fn()}
+        onHome={vi.fn()}
         environment={null}
         onReinstallEnvironment={vi.fn()}
         onRemoveEnvironment={vi.fn()}

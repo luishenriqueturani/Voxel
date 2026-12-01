@@ -53,7 +53,7 @@ vi.mock("../../native/generation", () => ({
 
 describe("tela da fila", () => {
   it("mostra o progresso e cada item", async () => {
-    render(<QueueView onBack={() => undefined} />);
+    render(<QueueView onBack={() => undefined} onHome={() => undefined} />);
     expect(await screen.findByRole("heading", { name: "Fila de execução" })).toBeInTheDocument();
     expect(screen.getByText("1/2")).toBeInTheDocument();
     expect(screen.getByText(/Item 1: ferreiro/)).toBeInTheDocument();

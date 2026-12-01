@@ -178,4 +178,24 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Generate" })).toBeInTheDocument();
   });
+
+  it("volta à tela anterior e o logo abre a área de trabalho", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(menuActions.current).toBeTypeOf("function"));
+    const onAction = menuActions.current;
+    if (onAction === undefined) {
+      throw new Error("menu sem ação");
+    }
+
+    await act(() => onAction("flows.manage"));
+    expect(await screen.findByRole("heading", { name: "Gerenciar fluxos" })).toBeInTheDocument();
+    await act(() => onAction("flows.queue"));
+    expect(await screen.findByRole("heading", { name: "Fila de execução" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByRole("heading", { name: "Gerenciar fluxos" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tela inicial" }));
+    expect(screen.getByRole("button", { name: "Gerar" })).toBeInTheDocument();
+  });
 });

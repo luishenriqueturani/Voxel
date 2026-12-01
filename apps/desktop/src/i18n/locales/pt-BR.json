@@ -205,6 +205,9 @@
     "generation": "Geração: {{label}}",
     "generationStep": "Geração: {{label}} {{step}}/{{total}}"
   },
+  "nav": {
+    "home": "Tela inicial"
+  },
   "settings": {
     "title": "Configurações",
     "back": "Voltar",

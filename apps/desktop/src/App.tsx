@@ -10,6 +10,7 @@ import { WelcomeView } from "./components/layout/WelcomeView";
 import { WorkspaceView } from "./components/layout/WorkspaceView";
 import { DownloadProvider } from "./downloads/DownloadProvider";
 import { useAppMenu } from "./hooks/useAppMenu";
+import { useAppView } from "./hooks/useAppView";
 import { useErrorNotice } from "./hooks/useErrorNotice";
 import { useGenerateShortcut } from "./hooks/useGenerateShortcut";
 import { type Frame, useGenerationRequest } from "./hooks/useGenerationRequest";
@@ -49,11 +50,9 @@ import {
 import { loadMachineStatus, type MachineStatus } from "./native/status";
 import { loadHfTokenStatus } from "./native/token";
 
-type View = "workspace" | "settings" | "welcome" | "templates" | "flows" | "queue";
-
 export default function App() {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<View>("workspace");
+  const { view, setView, goBack, goHome } = useAppView();
   const [flowCommand, setFlowCommand] = useState<FlowMenuCommand>(IDLE_FLOW_COMMAND);
   const [setupSteps, setSetupSteps] = useState<SetupStep[]>([]);
   const [catalog, setCatalog] = useState<ProfileCatalog[]>([]);
@@ -101,7 +100,6 @@ export default function App() {
   const settingsReady = useRef(false);
   const i18nRef = useRef(i18n);
   i18nRef.current = i18n;
-
   useEffect(() => {
     let cancelled = false;
     void loadStoredSettings().then(async (stored) => {
@@ -138,7 +136,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
-
   const reportFailure = useCallback((error: unknown) => {
     setNotice({
       summaryKey: "error.summary.unknown",
@@ -243,7 +240,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setView]);
 
   useEffect(() => {
     if (view !== "welcome") {
@@ -542,7 +539,8 @@ export default function App() {
         ) : (
           <AppExtraView
             view={view}
-            onWorkspace={() => setView("workspace")}
+            onBack={goBack}
+            onHome={goHome}
             flowCommand={flowCommand}
             section={section}
             onSectionChange={setSection}

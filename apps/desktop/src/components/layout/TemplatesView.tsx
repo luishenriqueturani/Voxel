@@ -1,4 +1,3 @@
-import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { composeGeneration } from "../../lib/templatePrompt";
@@ -13,10 +12,12 @@ import {
   updateTemplate,
 } from "../../native/templates";
 import { Button } from "../ui/button";
+import { ExtraViewHeader } from "./ExtraViewHeader";
 import { TemplatesGuide } from "./TemplatesGuide";
 
 type TemplatesViewProps = {
   onBack: () => void;
+  onHome: () => void;
 };
 
 const fieldClass =
@@ -36,7 +37,7 @@ function blankDraft(): TemplateDraft {
   };
 }
 
-export function TemplatesView({ onBack }: TemplatesViewProps) {
+export function TemplatesView({ onBack, onHome }: TemplatesViewProps) {
   const { t } = useTranslation();
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -150,10 +151,7 @@ export function TemplatesView({ onBack }: TemplatesViewProps) {
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-zinc-200 p-3 dark:border-zinc-800">
-        <Button variant="ghost" className="justify-start" onClick={onBack}>
-          <ChevronLeft aria-hidden="true" size={16} />
-          {t("settings.back")}
-        </Button>
+        <ExtraViewHeader onBack={onBack} onHome={onHome} />
         <Button onClick={create}>{t("templates.create")}</Button>
         <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {templates.map((template) => (

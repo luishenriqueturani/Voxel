@@ -131,7 +131,9 @@ describe("editor de fluxos", () => {
   it("cria itens, escolhe 3D e os parâmetros sem checkbox", async () => {
     store.rows = [];
     const user = userEvent.setup();
-    render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} library={library} />);
+    render(
+      <FlowsView onBack={vi.fn()} onHome={vi.fn()} command={IDLE_FLOW_COMMAND} library={library} />,
+    );
 
     expect(screen.getByText("Nenhum fluxo")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Criar" }));
@@ -222,7 +224,7 @@ describe("editor de fluxos", () => {
       },
     ];
     const user = userEvent.setup();
-    render(<FlowsView onBack={vi.fn()} command={{ kind: "open", n: 1 }} />);
+    render(<FlowsView onBack={vi.fn()} onHome={vi.fn()} command={{ kind: "open", n: 1 }} />);
     expect(
       await screen.findByRole("button", { name: "NPCs da vila", pressed: true }),
     ).toBeInTheDocument();
@@ -236,7 +238,7 @@ describe("editor de fluxos", () => {
   it("enfileira o fluxo sem abrir o modal de erro", async () => {
     store.rows = [];
     const user = userEvent.setup();
-    render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
+    render(<FlowsView onBack={vi.fn()} onHome={vi.fn()} command={IDLE_FLOW_COMMAND} />);
     await user.click(screen.getByRole("button", { name: "Criar" }));
     await user.click(screen.getByRole("button", { name: "Executar" }));
     expect(enqueueFlow).toHaveBeenCalledWith("flow-1", true);
@@ -249,7 +251,7 @@ describe("editor de fluxos", () => {
   it("adiciona o fluxo pausado na fila e escolhe a pasta", async () => {
     store.rows = [];
     const user = userEvent.setup();
-    render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
+    render(<FlowsView onBack={vi.fn()} onHome={vi.fn()} command={IDLE_FLOW_COMMAND} />);
     await user.click(screen.getByRole("button", { name: "Criar" }));
     await user.click(screen.getByRole("button", { name: "Escolher pasta" }));
     expect(updateFlow).toHaveBeenCalledWith(
@@ -266,7 +268,7 @@ describe("editor de fluxos", () => {
   it("escolhe o template e mostra o prompt composto", async () => {
     store.rows = [];
     const user = userEvent.setup();
-    render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
+    render(<FlowsView onBack={vi.fn()} onHome={vi.fn()} command={IDLE_FLOW_COMMAND} />);
     await user.click(screen.getByRole("button", { name: "Criar" }));
     const article = screen.getByRole("article");
     await user.click(within(article).getByRole("combobox", { name: "Template" }));
@@ -285,7 +287,7 @@ describe("editor de fluxos", () => {
   it("pede itens antes de enfileirar um fluxo vazio", async () => {
     store.rows = [];
     const user = userEvent.setup();
-    render(<FlowsView onBack={vi.fn()} command={IDLE_FLOW_COMMAND} />);
+    render(<FlowsView onBack={vi.fn()} onHome={vi.fn()} command={IDLE_FLOW_COMMAND} />);
     await user.click(screen.getByRole("button", { name: "Criar" }));
     await user.click(within(screen.getByRole("article")).getByRole("button", { name: "Remover" }));
     expect(screen.queryByRole("article")).not.toBeInTheDocument();

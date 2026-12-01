@@ -205,6 +205,9 @@
     "generation": "Generation: {{label}}",
     "generationStep": "Generation: {{label}} {{step}}/{{total}}"
   },
+  "nav": {
+    "home": "Home"
+  },
   "settings": {
     "title": "Settings",
     "back": "Back",

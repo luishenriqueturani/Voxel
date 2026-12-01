@@ -21,7 +21,8 @@ export type ExtraView = "templates" | "flows" | "settings" | "queue";
 
 type AppExtraViewProps = {
   view: ExtraView;
-  onWorkspace: () => void;
+  onBack: () => void;
+  onHome: () => void;
   flowCommand: FlowMenuCommand;
   section: SettingSection;
   onSectionChange: (section: SettingSection) => void;
@@ -43,7 +44,8 @@ type AppExtraViewProps = {
 
 export function AppExtraView({
   view,
-  onWorkspace,
+  onBack,
+  onHome,
   flowCommand,
   section,
   onSectionChange,
@@ -63,13 +65,13 @@ export function AppExtraView({
   removeEnvironment,
 }: AppExtraViewProps) {
   if (view === "templates") {
-    return <TemplatesView onBack={onWorkspace} />;
+    return <TemplatesView onBack={onBack} onHome={onHome} />;
   }
   if (view === "flows") {
-    return <FlowsView onBack={onWorkspace} command={flowCommand} library={library} />;
+    return <FlowsView onBack={onBack} onHome={onHome} command={flowCommand} library={library} />;
   }
   if (view === "queue") {
-    return <QueueView onBack={onWorkspace} />;
+    return <QueueView onBack={onBack} onHome={onHome} />;
   }
   return (
     <SettingsView
@@ -114,7 +116,8 @@ export function AppExtraView({
         void loadModels().then(setLibrary);
       }}
       onFolderError={reportFailure}
-      onBack={onWorkspace}
+      onBack={onBack}
+      onHome={onHome}
       environment={environment}
       onReinstallEnvironment={() => {
         void reinstallEnvironment();

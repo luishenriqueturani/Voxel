@@ -1,4 +1,3 @@
-import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,11 +25,13 @@ import type { ListedModel } from "../../native/models";
 import { enqueueFlow } from "../../native/queue";
 import { loadTemplates, type PromptTemplate } from "../../native/templates";
 import { Button } from "../ui/button";
+import { ExtraViewHeader } from "./ExtraViewHeader";
 import { FlowItemCard } from "./FlowItemCard";
 import { FlowPreview } from "./FlowPreview";
 
 type FlowsViewProps = {
   onBack: () => void;
+  onHome: () => void;
   command: FlowMenuCommand;
   library?: ListedModel[];
 };
@@ -52,7 +53,7 @@ function nextId(): string {
   return globalThis.crypto.randomUUID();
 }
 
-export function FlowsView({ onBack, command, library = [] }: FlowsViewProps) {
+export function FlowsView({ onBack, onHome, command, library = [] }: FlowsViewProps) {
   const { t } = useTranslation();
   const imageModels = selectableModels(library, t("panel.unknownArchitecture"));
   const meshModels = selectableMeshModels(library);
@@ -211,10 +212,7 @@ export function FlowsView({ onBack, command, library = [] }: FlowsViewProps) {
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-zinc-200 p-3 dark:border-zinc-800">
-        <Button variant="ghost" className="justify-start" onClick={onBack}>
-          <ChevronLeft aria-hidden="true" size={16} />
-          {t("settings.back")}
-        </Button>
+        <ExtraViewHeader onBack={onBack} onHome={onHome} />
         <Button onClick={() => void create()}>{t("flows.create")}</Button>
         <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {flows.map((flow) => (
