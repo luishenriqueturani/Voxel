@@ -291,6 +291,13 @@ Fazer logo em seguida. Mostrar o que está acontecendo em cada fase (abrir o mod
 - [x] Fases nomeadas: abrir o motor, carregar o modelo, preparar o prompt, amostrar. Qwen/Moss/Omni passam muito tempo nas duas do meio
 - [x] O mesmo retorno na edição (variar / pintar), não só no txt2img
 
+### Navegação: Voltar e logo
+
+Nas telas extras (fila, fluxos, templates, configurações) o Voltar chama a área de trabalho, então quem veio da fila a partir de Gerenciar fluxos perde a tela anterior. O logo do app (`apps/desktop/src/assets/logo.png`) ainda não aparece nesses cabeçalhos.
+
+- [ ] Voltar retorna à tela imediatamente anterior (histórico de navegação), não sempre à área de trabalho
+- [ ] Logo do app ao lado do Voltar; clique no logo abre a tela inicial (área de trabalho)
+
 ---
 
 ## Fase 4 — 1.0, parte 2: fluxos
