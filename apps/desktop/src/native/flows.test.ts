@@ -7,11 +7,16 @@ const state = vi.hoisted(() => ({
   invoke: vi.fn(),
   open: vi.fn(),
   save: vi.fn(),
+  homeDir: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: () => state.inside,
   invoke: (...args: unknown[]) => state.invoke(...args),
+}));
+
+vi.mock("@tauri-apps/api/path", () => ({
+  homeDir: () => state.homeDir(),
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -25,6 +30,8 @@ describe("fluxos nativos", () => {
     state.invoke.mockReset();
     state.open.mockReset();
     state.save.mockReset();
+    state.homeDir.mockReset();
+    state.homeDir.mockResolvedValue("/home/luis");
   });
 
   it("guarda o fluxo na memória fora do Tauri", async () => {
@@ -44,5 +51,21 @@ describe("fluxos nativos", () => {
     expect(state.open).toHaveBeenCalledWith(
       expect.objectContaining({ filters: [{ name: "Fluxo", extensions: ["json"] }] }),
     );
+    expect(state.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultPath: "/home/luis/fluxo.json",
+        filters: [{ name: "Fluxo", extensions: ["json"] }],
+      }),
+    );
+  });
+
+  it("abre o diálogo na pasta já gravada quando o fluxo tem caminho", async () => {
+    state.inside = true;
+    state.save.mockResolvedValue("/tmp/vila.json");
+    await expect(pickFlowToSave("/tmp/vila.json")).resolves.toBe("/tmp/vila.json");
+    expect(state.save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: "/tmp/vila.json" }),
+    );
+    expect(state.homeDir).not.toHaveBeenCalled();
   });
 });

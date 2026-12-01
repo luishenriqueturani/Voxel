@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { homeDir } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { type FlowDocument, type FlowDraft, type FlowItem, isMeshMode } from "../lib/flow";
 
@@ -112,12 +113,21 @@ export async function pickFlowOutputDir(title: string): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+async function flowSaveSuggestion(): Promise<string> {
+  try {
+    const home = await homeDir();
+    return `${home.replace(/\/+$/, "")}/fluxo.json`;
+  } catch {
+    return "fluxo.json";
+  }
+}
+
 export async function pickFlowToSave(defaultPath: string | null): Promise<string | null> {
   if (!isTauri()) {
     return null;
   }
   const destination = await save({
-    defaultPath: defaultPath ?? "fluxo.json",
+    defaultPath: defaultPath ?? (await flowSaveSuggestion()),
     filters: [{ name: "Fluxo", extensions: ["json"] }],
   });
   return typeof destination === "string" ? destination : null;
