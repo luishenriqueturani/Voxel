@@ -11,8 +11,11 @@ use crate::catalog::ModelError;
 use crate::download::DownloadJob;
 use crate::package::{HubPackage, packages_within};
 
-const SEARCH_LIMIT: usize = 5;
-const PACKAGE_LIMIT: usize = 20;
+/// Primeira página do Hub (`/models` usa 30). Cinco repos escondem GGUF atrás do Comfy-Org.
+const SEARCH_LIMIT: usize = 30;
+const PACKAGE_LIMIT: usize = 80;
+/// Um repositório gordo não pode ocupar a lista inteira.
+const PER_REPO_LIMIT: usize = 8;
 
 /// Recorte da busca no Hub: imagem, malha ou os dois.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +105,7 @@ pub fn search_with(
         let Ok(found) = parse_repo(&detail) else {
             continue;
         };
-        let room = PACKAGE_LIMIT - packages.len();
+        let room = (PACKAGE_LIMIT - packages.len()).min(PER_REPO_LIMIT);
         let mut within = packages_within(&found, room);
         if is_flux1(&detail) {
             crate::companions::mark_borrowed(&mut within);
@@ -514,7 +517,7 @@ mod tests {
     fn monta_a_url_com_o_tipo_e_aceita_busca_vazia() {
         assert_eq!(
             search_url("https://hf.test", "", HubKind::All),
-            "https://hf.test/api/models?limit=5&sort=downloads"
+            "https://hf.test/api/models?limit=30&sort=downloads"
         );
         let image = search_url("https://hf.test", "gato", HubKind::Image);
         assert!(image.contains("search=gato"));
