@@ -16,6 +16,12 @@ describe("LoRA de estilo", () => {
     expect(
       isLoraFile({ id: "sd15", name: "SD 1.5", filename: "v1-5.safetensors", kind: "image" }),
     ).toBe(false);
+    expect(isLoraFile({ id: "Kafka_honkai_flux.safetensors", name: "Kafka", kind: "lora" })).toBe(
+      true,
+    );
+    expect(
+      isLoraFile({ id: "moss-uncensored-lora/merged-model", name: "Moss", kind: "image" }),
+    ).toBe(false);
     expect(clampLoraStrength(0.83)).toBe(0.85);
     expect(clampLoraStrength(9)).toBe(2);
     expect(clampLoraStrength(Number.NaN)).toBe(1);

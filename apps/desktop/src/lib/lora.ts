@@ -22,8 +22,10 @@ export function clampLoraStrength(value: number): number {
 }
 
 export function isLoraFile(model: LoraSource): boolean {
-  const haystack =
-    `${model.id} ${model.filename ?? ""} ${model.name} ${model.kind ?? ""}`.toLocaleLowerCase();
+  if (model.kind !== undefined) {
+    return model.kind === "lora";
+  }
+  const haystack = `${model.id} ${model.filename ?? ""} ${model.name}`.toLocaleLowerCase();
   return haystack.includes("lora");
 }
 

@@ -16,7 +16,8 @@ export function selectableModels(
         model.installed &&
         model.kind !== "mesh" &&
         model.kind !== "background" &&
-        model.kind !== "upscale",
+        model.kind !== "upscale" &&
+        model.kind !== "lora",
     )
     .map((model) => ({
       id: model.id,

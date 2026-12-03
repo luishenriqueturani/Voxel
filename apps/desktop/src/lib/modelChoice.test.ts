@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { preferredModelId, selectableMeshModels, selectableModels } from "./modelChoice";
 
 describe("seletor de modelos", () => {
-  it("mostra o instalado mesmo sem arquitetura e deixa malha e fundo de fora", () => {
+  it("mostra o instalado mesmo sem arquitetura e deixa malha, fundo e LoRA de fora", () => {
     const models = selectableModels(
       [
         {
@@ -46,6 +46,13 @@ describe("seletor de modelos", () => {
           installed: true,
           kind: "upscale",
           architecture: null,
+        },
+        {
+          id: "Kafka_honkai_flux.safetensors",
+          name: "Kafka_honkai_flux.safetensors",
+          installed: true,
+          kind: "lora",
+          architecture: "flux",
         },
       ],
       "arquitetura desconhecida",

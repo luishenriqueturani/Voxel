@@ -14,6 +14,13 @@ const HEADER_LIMIT: u64 = 32 * 1024 * 1024;
 pub struct WeightInfo {
     pub architecture: String,
     pub bytes: u64,
+    /// O cabeçalho só tem tensores de adaptador.
+    pub lora: bool,
+}
+
+struct Header {
+    architecture: String,
+    lora: bool,
 }
 
 /// Estima o selo pelo tamanho do arquivo diante da VRAM.
@@ -36,14 +43,15 @@ pub fn estimate_by_size(bytes: u64, vram_bytes: u64) -> Compatibility {
 /// Falha se a extensão, o cabeçalho ou o JSON não forem reconhecidos.
 pub fn inspect_file(path: &Path) -> Result<WeightInfo, ModelError> {
     let bytes = std::fs::metadata(path)?.len();
-    let architecture = read_architecture(path)?;
+    let header = read_header(path)?;
     Ok(WeightInfo {
-        architecture,
+        architecture: header.architecture,
         bytes,
+        lora: header.lora,
     })
 }
 
-fn read_architecture(path: &Path) -> Result<String, ModelError> {
+fn read_header(path: &Path) -> Result<Header, ModelError> {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
@@ -53,13 +61,16 @@ fn read_architecture(path: &Path) -> Result<String, ModelError> {
     let mut header = Vec::new();
     file.by_ref().take(HEADER_LIMIT).read_to_end(&mut header)?;
     match extension.as_str() {
-        "safetensors" => safetensors_architecture(&header),
-        "gguf" => gguf_architecture(&header),
+        "safetensors" => safetensors_header(&header),
+        "gguf" => Ok(Header {
+            architecture: gguf_architecture(&header)?,
+            lora: false,
+        }),
         _ => Err(ModelError::Invalid("extensão não suportada".to_owned())),
     }
 }
 
-fn safetensors_architecture(bytes: &[u8]) -> Result<String, ModelError> {
+fn safetensors_header(bytes: &[u8]) -> Result<Header, ModelError> {
     if bytes.len() < 8 {
         return Err(ModelError::Invalid("cabeçalho truncado".to_owned()));
     }
@@ -74,7 +85,18 @@ fn safetensors_architecture(bytes: &[u8]) -> Result<String, ModelError> {
         return Err(ModelError::Invalid("cabeçalho truncado".to_owned()));
     }
     let value: Value = serde_json::from_slice(&bytes[8..end])?;
-    Ok(architecture_from_json(&value))
+    Ok(Header {
+        architecture: architecture_from_json(&value),
+        lora: adapter_keys(&value),
+    })
+}
+
+fn adapter_keys(value: &Value) -> bool {
+    value.as_object().is_some_and(|entries| {
+        entries
+            .keys()
+            .any(|name| name.contains("lora_") || name.contains("lokr_") || name.contains("hada_w"))
+    })
 }
 
 fn architecture_from_json(value: &Value) -> String {
@@ -193,7 +215,7 @@ fn take<'a>(bytes: &'a [u8], cursor: &mut usize, len: usize) -> Result<&'a [u8],
 
 #[cfg(test)]
 mod tests {
-    use super::{estimate_by_size, gguf_architecture, safetensors_architecture};
+    use super::{estimate_by_size, gguf_architecture, safetensors_header};
     use crate::seal::{Compatibility, Reason};
 
     #[test]
@@ -215,7 +237,7 @@ mod tests {
         let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
         bytes.extend_from_slice(header);
         assert_eq!(
-            safetensors_architecture(&bytes).unwrap(),
+            safetensors_header(&bytes).unwrap().architecture,
             "stable-diffusion-v1"
         );
 
@@ -224,25 +246,34 @@ mod tests {
         let mut named_bytes = (named.len() as u64).to_le_bytes().to_vec();
         named_bytes.extend_from_slice(named);
         assert_eq!(
-            safetensors_architecture(&named_bytes).unwrap(),
+            safetensors_header(&named_bytes).unwrap().architecture,
             "stable-diffusion"
         );
 
         let qwen = br#"{"transformer_blocks.0.img_mlp.proj.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#;
         let mut qwen_bytes = (qwen.len() as u64).to_le_bytes().to_vec();
         qwen_bytes.extend_from_slice(qwen);
-        assert_eq!(safetensors_architecture(&qwen_bytes).unwrap(), "qwen_image");
+        assert_eq!(
+            safetensors_header(&qwen_bytes).unwrap().architecture,
+            "qwen_image"
+        );
 
         let flux = br#"{"double_blocks.0.img_attn.qkv.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#;
         let mut flux_bytes = (flux.len() as u64).to_le_bytes().to_vec();
         flux_bytes.extend_from_slice(flux);
-        assert_eq!(safetensors_architecture(&flux_bytes).unwrap(), "flux");
+        assert_eq!(
+            safetensors_header(&flux_bytes).unwrap().architecture,
+            "flux"
+        );
 
         let mesh =
             br#"{"image_tokenizer.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#;
         let mut mesh_bytes = (mesh.len() as u64).to_le_bytes().to_vec();
         mesh_bytes.extend_from_slice(mesh);
-        assert_eq!(safetensors_architecture(&mesh_bytes).unwrap(), "unknown");
+        assert_eq!(
+            safetensors_header(&mesh_bytes).unwrap().architecture,
+            "unknown"
+        );
 
         let mut gguf = b"GGUF".to_vec();
         gguf.extend_from_slice(&3_u32.to_le_bytes());
@@ -255,6 +286,27 @@ mod tests {
         gguf.extend_from_slice(&8_u32.to_le_bytes());
         push_string(&mut gguf, "stable-diffusion");
         assert_eq!(gguf_architecture(&gguf).unwrap(), "stable-diffusion");
+    }
+
+    #[test]
+    fn reconhece_lora_pelas_chaves_do_cabecalho() {
+        for key in [
+            "diffusion_model.layers.0.proj.ffn_down.lora_down.weight",
+            "transformer_blocks.0.attn.to_k.lora_A.default.weight",
+            "lora_unet_input_blocks_4_1_proj_in.lora_up.weight",
+            "lora_te1_text_model.encoder.layers.0.mlp.fc1.lokr_w1",
+        ] {
+            let header =
+                format!(r#"{{"{key}":{{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}}}"#);
+            let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+            bytes.extend_from_slice(header.as_bytes());
+            assert!(safetensors_header(&bytes).unwrap().lora, "{key}");
+        }
+
+        let full = br#"{"model.diffusion_model.out.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#;
+        let mut bytes = (full.len() as u64).to_le_bytes().to_vec();
+        bytes.extend_from_slice(full);
+        assert!(!safetensors_header(&bytes).unwrap().lora);
     }
 
     fn push_string(bytes: &mut Vec<u8>, text: &str) {

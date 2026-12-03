@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use voxel_hardware::{Vendor, detect};
 use voxel_models::{
-    Catalog, Compatibility, GpuVendor, MachineFacts, compatibility, inspect_file, seal_of,
+    Catalog, Compatibility, GpuVendor, MachineFacts, WeightInfo, compatibility, inspect_file,
+    seal_of,
 };
 
 use super::{
@@ -135,7 +136,7 @@ pub fn import_model(
         installed: true,
         catalog: false,
         seal: seal_of(&filename, info.bytes, facts.vram_bytes),
-        kind: listed_kind(&filename, Some(info.architecture.as_str())),
+        kind: listed_kind(&filename, Some(&info)),
         architecture: Some(info.architecture),
         path: Some(destination),
     }))
@@ -346,6 +347,7 @@ fn append_extras(
             .map(|info| info.bytes)
             .or_else(|| path.metadata().ok().map(|meta| meta.len()))
             .unwrap_or(0);
+        let kind = listed_kind(&filename, info.as_ref());
         let architecture = info.map(|info| info.architecture);
         listed.push(describe(Entry {
             id: &filename,
@@ -356,7 +358,7 @@ fn append_extras(
             installed: true,
             catalog: false,
             seal: seal_of(&filename, bytes, facts.vram_bytes),
-            kind: listed_kind(&filename, architecture.as_deref()),
+            kind,
             architecture,
             path: Some(path),
         }));
@@ -401,20 +403,16 @@ fn listed_package(path: &Path) -> (Option<String>, &'static str) {
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or_default();
-    match inspect_file(path) {
-        Ok(info) => (
-            Some(info.architecture.clone()),
-            listed_kind(name, Some(info.architecture.as_str())),
-        ),
-        Err(_) => (None, listed_kind(name, None)),
-    }
+    let info = inspect_file(path).ok();
+    let kind = listed_kind(name, info.as_ref());
+    (info.map(|info| info.architecture), kind)
 }
 
-fn listed_kind(filename: &str, architecture: Option<&str>) -> &'static str {
-    if filename.to_ascii_lowercase().contains("lora") {
+fn listed_kind(filename: &str, info: Option<&WeightInfo>) -> &'static str {
+    if filename.to_ascii_lowercase().contains("lora") || info.is_some_and(|info| info.lora) {
         return "lora";
     }
-    import_kind(architecture)
+    import_kind(info.map(|info| info.architecture.as_str()))
 }
 
 fn is_weight(path: &Path) -> bool {
@@ -448,8 +446,8 @@ fn partial_path(destination: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{import_kind, import_model, list_models, remove_model};
-    use voxel_models::MachineFacts;
+    use super::{import_kind, import_model, list_models, listed_kind, remove_model};
+    use voxel_models::{MachineFacts, WeightInfo};
 
     fn facts(vram: u64) -> MachineFacts {
         MachineFacts {
@@ -514,6 +512,21 @@ mod tests {
         assert_eq!(import_kind(Some("stable-diffusion-xl")), "image");
         assert_eq!(import_kind(Some("qwen2")), "unknown");
         assert_eq!(import_kind(None), "unknown");
+    }
+
+    #[test]
+    fn lora_sem_lora_no_nome_vira_lora_pelo_cabecalho() {
+        let info = |lora| WeightInfo {
+            architecture: "stable-diffusion".to_owned(),
+            bytes: 1,
+            lora,
+        };
+        assert_eq!(
+            listed_kind("Kafka_honkai_flux.safetensors", Some(&info(true))),
+            "lora"
+        );
+        assert_eq!(listed_kind("meu_lora.safetensors", None), "lora");
+        assert_eq!(listed_kind("sdxl.safetensors", Some(&info(false))), "image");
     }
 
     #[test]
