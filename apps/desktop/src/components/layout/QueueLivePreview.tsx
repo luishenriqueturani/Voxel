@@ -43,17 +43,28 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
   const itemBusy =
     job?.items.some((entry) => entry.status === "images" || entry.status === "mesh") === true;
   const generating = job?.status === "running" || itemBusy;
+  const [chosen, setChosen] = useState(false);
   const thumbSrc = shownPath === null ? "" : (thumbs[shownPath] ?? "");
-  const src = generating && liveSrc !== null ? liveSrc : (previewSrc ?? thumbSrc);
+  const showLive = generating && liveSrc !== null && !chosen;
+  const src = showLive ? liveSrc : (previewSrc ?? thumbSrc);
   const counts = queueCounts(job);
   const pathKey = paths.join("|");
   const phase = livePhase ?? (liveTotal > 0 ? null : "engine");
   const jobId = job?.id ?? null;
+  const itemId = item?.id ?? null;
 
   useEffect(() => {
-    const current = item?.imagePaths?.[0] ?? null;
-    setShownPath(current);
-  }, [item?.imagePaths]);
+    if (itemId !== null) {
+      setChosen(false);
+    }
+  }, [itemId]);
+
+  useEffect(() => {
+    const current = pathKey === "" ? [] : pathKey.split("|");
+    setShownPath((shown) =>
+      shown !== null && current.includes(shown) ? shown : (current[0] ?? null),
+    );
+  }, [pathKey]);
 
   useEffect(() => {
     if (pathKey === "") {
@@ -73,7 +84,7 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
   }, [pathKey]);
 
   useEffect(() => {
-    if (shownPath === null || (generating && liveSrc !== null)) {
+    if (shownPath === null || showLive) {
       setPreviewSrc(null);
       return;
     }
@@ -86,7 +97,7 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
     return () => {
       cancelled = true;
     };
-  }, [generating, liveSrc, shownPath]);
+  }, [showLive, shownPath]);
 
   useEffect(() => {
     setLiveSrc(null);
@@ -177,7 +188,10 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
                   aria-pressed={path === shownPath}
                   aria-label={t("flows.previewImage", { index: index + 1 })}
                   className="h-16 w-16 overflow-hidden rounded-md border border-zinc-300 aria-pressed:ring-2 aria-pressed:ring-zinc-900 dark:border-zinc-700 dark:aria-pressed:ring-zinc-100"
-                  onClick={() => setShownPath(path)}
+                  onClick={() => {
+                    setShownPath(path);
+                    setChosen(true);
+                  }}
                 >
                   {thumbs[path] === undefined ? null : (
                     <img alt="" src={thumbs[path]} className="h-full w-full object-cover" />

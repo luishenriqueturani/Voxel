@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GenerationProgress } from "../../native/generation";
 import type { QueueJob } from "../../native/queue";
 import { FlowPreview } from "./FlowPreview";
+import { QueueLivePreview } from "./QueueLivePreview";
 
 const smith: QueueJob["items"][number] = {
   id: "a",
@@ -173,6 +174,28 @@ describe("prévia da fila no fluxo", () => {
       "data:image/jpeg;base64,/tmp/c.png",
     );
     expect(opened.path).toBe("/tmp");
+  });
+
+  it("a miniatura troca a imagem e a escolha resiste à recarga da fila", async () => {
+    const user = userEvent.setup();
+    const copy = (): QueueJob => structuredClone({ ...finished, status: "running" });
+    const { rerender } = render(<QueueLivePreview job={copy()} />);
+    act(() => {
+      progress.emit?.({ step: 3, total: 20, preview: "aaa", phase: "sample" });
+    });
+    await user.click(screen.getByRole("button", { name: /Item 1: ferreiro/ }));
+    await user.click(await screen.findByRole("button", { name: "Imagem 2" }));
+    const preview = () => screen.getByRole("img", { name: "Prévia da geração" });
+    await vi.waitFor(() =>
+      expect(preview()).toHaveAttribute("src", "data:image/jpeg;base64,/tmp/b.png"),
+    );
+    rerender(<QueueLivePreview job={copy()} />);
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Imagem 2" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(preview()).toHaveAttribute("src", "data:image/jpeg;base64,/tmp/b.png");
   });
 
   it("abre a pasta ao clicar num item concluído", async () => {
