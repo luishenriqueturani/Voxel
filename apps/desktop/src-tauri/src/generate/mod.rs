@@ -162,6 +162,7 @@ pub fn generate(
     database: &Database,
     paths: &AppPaths,
     request: &GenerateRequest,
+    on_saved: &mut dyn FnMut(&GeneratedFile),
 ) -> Result<GeneratedImage, String> {
     let jobs = app.state::<crate::live_job::LiveJobs>();
     let _session = jobs.enter();
@@ -187,7 +188,7 @@ pub fn generate(
         found.as_str().clone_into(&mut cfg_request.family);
     }
     let limits = limits_of(&cfg_request);
-    let ctx = RenderCtx {
+    let mut ctx = RenderCtx {
         app,
         database,
         paths,
@@ -195,6 +196,7 @@ pub fn generate(
         tagged: &tagged,
         model: &model,
         limits: &limits,
+        on_saved,
     };
     match ctx.run(backend, &bins) {
         Ok(image) => Ok(image),
@@ -229,10 +231,11 @@ struct RenderCtx<'a> {
     tagged: &'a GenerateRequest,
     model: &'a Path,
     limits: &'a Limits,
+    on_saved: &'a mut dyn FnMut(&GeneratedFile),
 }
 
 impl RenderCtx<'_> {
-    fn run(&self, backend: &str, bins: &SdBinaries) -> Result<GeneratedImage, String> {
+    fn run(&mut self, backend: &str, bins: &SdBinaries) -> Result<GeneratedImage, String> {
         let jobs = self.app.state::<crate::live_job::LiveJobs>();
         if jobs.stopped() {
             return Err("cancelado".to_owned());
@@ -265,7 +268,7 @@ impl RenderCtx<'_> {
     }
 
     fn render_images(
-        &self,
+        &mut self,
         backend: &str,
         worker: &WorkerProcess,
     ) -> Result<GeneratedImage, String> {
@@ -287,7 +290,7 @@ impl RenderCtx<'_> {
             }
             let image_seed = seed.saturating_add(i64::from(index));
             let started = Instant::now();
-            match render_one(
+            let ignored = match render_one(
                 self.app,
                 worker,
                 self.tagged,
@@ -296,10 +299,10 @@ impl RenderCtx<'_> {
                 image_seed,
                 index,
             ) {
-                Ok(()) => {}
+                Ok(()) => crate::lora::report_ignored(self.app, &output),
                 Err(error) if error.contains("cancelado") => break,
                 Err(error) => return Err(error),
-            }
+            };
             let metadata = metadata_for(
                 self.request,
                 backend,
@@ -307,6 +310,7 @@ impl RenderCtx<'_> {
                 image_seed,
                 &file,
                 started,
+                &ignored,
             );
             output::embed_metadata(&output, &metadata)?;
             self.database
@@ -326,10 +330,12 @@ impl RenderCtx<'_> {
                 image_seed,
             );
             last_path.clone_from(&path);
-            images.push(GeneratedFile {
+            let saved_file = GeneratedFile {
                 path,
                 seed: image_seed,
-            });
+            };
+            (self.on_saved)(&saved_file);
+            images.push(saved_file);
             saved.push(metadata);
             output::write_metadata(&folder, &saved)?;
         }
@@ -449,6 +455,7 @@ fn metadata_for(
     seed: i64,
     file: &str,
     started: Instant,
+    ignored: &[String],
 ) -> ImageMetadata {
     ImageMetadata {
         prompt: request.prompt.clone(),
@@ -463,6 +470,7 @@ fn metadata_for(
         elapsed_ms: i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
         created_at: output::utc_timestamp(output::unix_now()),
         file: file.to_owned(),
+        loras: crate::lora::used(&request.loras, ignored),
     }
 }
 

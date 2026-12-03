@@ -4,8 +4,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
 
 use crate::models;
+use crate::output::UsedLora;
 use crate::probe::SdBinaries;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,6 +88,64 @@ pub fn inherit(item: Option<&[LoraPick]>, flow: &[LoraPick]) -> Vec<LoraPick> {
         .collect()
 }
 
+const IGNORED_EVENT: &str = "generation://lora-ignored";
+
+#[derive(Debug, Clone, Serialize)]
+struct IgnoredLoras {
+    files: Vec<String>,
+}
+
+/// Avisa a janela dos `LoRA`s que o motor carregou sem aplicar nada nesta imagem.
+pub fn report_ignored(app: &AppHandle, output: &Path) -> Vec<String> {
+    let files = take_ignored(output);
+    if !files.is_empty() {
+        let _ = app.emit(
+            IGNORED_EVENT,
+            IgnoredLoras {
+                files: files.clone(),
+            },
+        );
+    }
+    files
+}
+
+/// `LoRA`s do pedido para os metadados, marcando os que o motor ignorou.
+#[must_use]
+pub fn used(picks: &[LoraPick], ignored: &[String]) -> Vec<UsedLora> {
+    picks
+        .iter()
+        .filter(|pick| !pick.id.trim().is_empty())
+        .map(|pick| {
+            let stem = Path::new(&pick.id)
+                .file_stem()
+                .and_then(|stem| stem.to_str());
+            UsedLora {
+                id: pick.id.clone(),
+                strength: clamp_strength(pick.strength),
+                ignored: stem.is_some_and(|stem| ignored.iter().any(|name| name == stem)),
+            }
+        })
+        .collect()
+}
+
+/// Lê e apaga o aviso que o worker deixa ao lado da imagem.
+fn take_ignored(output: &Path) -> Vec<String> {
+    // Mesmo nome de `workers/sdcpp/src/lora_log.rs`.
+    let sidecar = PathBuf::from(format!("{}.lora-ignorado", output.display()));
+    let Ok(text) = std::fs::read_to_string(&sidecar) else {
+        return Vec::new();
+    };
+    let _ = std::fs::remove_file(&sidecar);
+    text.lines()
+        .filter_map(|line| {
+            Path::new(line.trim())
+                .file_stem()?
+                .to_str()
+                .map(ToOwned::to_owned)
+        })
+        .collect()
+}
+
 /// Lê o JSON da coluna ou de um arquivo de fluxo.
 #[must_use]
 pub fn from_json(text: &str) -> Vec<LoraPick> {
@@ -141,6 +201,47 @@ mod tests {
             strength: 1.5,
         }];
         assert_eq!(super::inherit(Some(&own), &flow), own.to_vec());
+    }
+
+    #[test]
+    fn le_e_apaga_o_aviso_do_worker() {
+        let dir = std::env::temp_dir().join(format!("voxel-lora-aviso-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let output = dir.join("imagem_01.png");
+        let sidecar = dir.join("imagem_01.png.lora-ignorado");
+        std::fs::write(
+            &sidecar,
+            "/m/Kafka_honkai_flux.safetensors\n/tmp/b/estilo.safetensors",
+        )
+        .unwrap();
+        assert_eq!(
+            super::take_ignored(&output),
+            ["Kafka_honkai_flux", "estilo"]
+        );
+        assert!(!sidecar.exists());
+        assert!(super::take_ignored(&output).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn os_metadados_marcam_o_lora_ignorado() {
+        let picks = [
+            LoraPick {
+                id: "hub/Naznut/Pony_LORAs/Kafka_honkai_flux.safetensors".to_owned(),
+                strength: 0.8,
+            },
+            LoraPick {
+                id: "hub/WarmBloodAban/Qwen2.1_Anime_consistency.safetensors".to_owned(),
+                strength: 1.0,
+            },
+        ];
+        let used = super::used(&picks, &["Kafka_honkai_flux".to_owned()]);
+        assert!(used[0].ignored);
+        assert!(!used[1].ignored);
+        assert!((used[0].strength - 0.8).abs() < f64::EPSILON);
+        let json = serde_json::to_value(&used).unwrap();
+        assert_eq!(json[0]["ignored"], true);
+        assert!(json[1].get("ignored").is_none());
     }
 
     #[test]

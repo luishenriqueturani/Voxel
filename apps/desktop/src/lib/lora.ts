@@ -11,8 +11,11 @@ type LoraSource = {
   name: string;
   filename?: string;
   kind?: string;
+  family?: string | null;
   installed?: boolean;
 };
+
+export type LoraChoice = { id: string; name: string; compatible: boolean };
 
 export function clampLoraStrength(value: number): number {
   if (!Number.isFinite(value)) {
@@ -29,10 +32,24 @@ export function isLoraFile(model: LoraSource): boolean {
   return haystack.includes("lora");
 }
 
-export function selectableLoras(library: readonly LoraSource[]): { id: string; name: string }[] {
+export function familyOf(
+  library: readonly { id: string; family?: string | null }[],
+  modelId: string,
+): string | null {
+  return library.find((model) => model.id === modelId)?.family ?? null;
+}
+
+export function selectableLoras(
+  library: readonly LoraSource[],
+  modelFamily: string | null = null,
+): LoraChoice[] {
   return library
     .filter((model) => model.installed !== false && isLoraFile(model))
-    .map((model) => ({ id: model.id, name: model.name }));
+    .map((model) => ({
+      id: model.id,
+      name: model.name,
+      compatible: modelFamily === null || model.family == null || model.family === modelFamily,
+    }));
 }
 
 export function normalizeLoras(picks: readonly LoraPick[] | undefined): LoraPick[] {

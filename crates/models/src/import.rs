@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::base::lora_family;
 use crate::catalog::ModelError;
 use crate::seal::{Compatibility, Reason};
 
@@ -16,11 +17,14 @@ pub struct WeightInfo {
     pub bytes: u64,
     /// O cabeçalho só tem tensores de adaptador.
     pub lora: bool,
+    /// Família-base do adaptador (`qwen`, `flux`, `sdxl`…), quando dá para saber.
+    pub lora_family: Option<&'static str>,
 }
 
 struct Header {
     architecture: String,
     lora: bool,
+    lora_family: Option<&'static str>,
 }
 
 /// Estima o selo pelo tamanho do arquivo diante da VRAM.
@@ -48,6 +52,7 @@ pub fn inspect_file(path: &Path) -> Result<WeightInfo, ModelError> {
         architecture: header.architecture,
         bytes,
         lora: header.lora,
+        lora_family: header.lora_family,
     })
 }
 
@@ -65,6 +70,7 @@ fn read_header(path: &Path) -> Result<Header, ModelError> {
         "gguf" => Ok(Header {
             architecture: gguf_architecture(&header)?,
             lora: false,
+            lora_family: None,
         }),
         _ => Err(ModelError::Invalid("extensão não suportada".to_owned())),
     }
@@ -85,9 +91,11 @@ fn safetensors_header(bytes: &[u8]) -> Result<Header, ModelError> {
         return Err(ModelError::Invalid("cabeçalho truncado".to_owned()));
     }
     let value: Value = serde_json::from_slice(&bytes[8..end])?;
+    let lora = adapter_keys(&value);
     Ok(Header {
         architecture: architecture_from_json(&value),
-        lora: adapter_keys(&value),
+        lora_family: if lora { lora_family(&value) } else { None },
+        lora,
     })
 }
 

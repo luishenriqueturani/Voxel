@@ -3,7 +3,7 @@ import { addLora, clampLoraStrength, LORA_MAX, type LoraPick } from "../../lib/l
 import { Button } from "../ui/button";
 import { Select } from "../ui/select";
 
-export type LoraOption = { id: string; name: string };
+export type LoraOption = { id: string; name: string; compatible?: boolean };
 
 type LoraFieldsProps = {
   options: readonly LoraOption[];
@@ -21,22 +21,29 @@ export function LoraFields({
   onInherit,
 }: LoraFieldsProps) {
   const { t } = useTranslation();
-  const unused = options.filter((option) => !value.some((pick) => pick.id === option.id));
-  const picks = value.map((pick) => ({
-    ...pick,
-    name: options.find((option) => option.id === pick.id)?.name ?? pick.id,
-  }));
+  const usable = options.filter((option) => option.compatible !== false);
+  const unused = usable.filter((option) => !value.some((pick) => pick.id === option.id));
+  const picks = value.map((pick) => {
+    const option = options.find((entry) => entry.id === pick.id);
+    return { ...pick, name: option?.name ?? pick.id, mismatch: option?.compatible === false };
+  });
 
   return (
     <fieldset className="flex min-w-0 w-full flex-col gap-2 overflow-hidden">
       <legend className="text-sm font-medium">{t("panel.loras")}</legend>
       {inherited ? <p className="text-xs text-zinc-500">{t("flows.loraInherit")}</p> : null}
       {options.length === 0 ? <p className="text-xs text-zinc-500">{t("panel.noLora")}</p> : null}
+      {options.length > 0 && usable.length === 0 ? (
+        <p className="text-xs text-zinc-500">{t("panel.noLoraForModel")}</p>
+      ) : null}
       {picks.map((pick) => (
         <div key={pick.id} className="flex min-w-0 flex-col gap-1">
           <span className="truncate text-sm font-normal" title={pick.name}>
             {pick.name}
           </span>
+          {pick.mismatch ? (
+            <p className="text-xs text-amber-700 dark:text-amber-400">{t("panel.loraMismatch")}</p>
+          ) : null}
           <div className="flex min-w-0 items-center gap-2">
             <input
               type="range"

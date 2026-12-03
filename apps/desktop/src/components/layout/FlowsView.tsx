@@ -9,7 +9,7 @@ import {
   type FlowMenuCommand,
   moveItem,
 } from "../../lib/flow";
-import { selectableLoras } from "../../lib/lora";
+import { familyOf, selectableLoras } from "../../lib/lora";
 import { selectableMeshModels, selectableModels } from "../../lib/modelChoice";
 import {
   createFlow,
@@ -295,7 +295,9 @@ export function FlowsView({ onBack, onHome, command, library = [] }: FlowsViewPr
                     templates={templates}
                     imageModels={imageModels}
                     meshModels={meshModels}
-                    loraOptions={loraOptions}
+                    loraOptionsFor={(modelId) =>
+                      selectableLoras(library, familyOf(library, modelId))
+                    }
                     flowLoras={selected.loras ?? []}
                     onChange={(nextItem) => {
                       const current = selectedRef.current;

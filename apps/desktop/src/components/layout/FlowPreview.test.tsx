@@ -198,6 +198,42 @@ describe("prévia da fila no fluxo", () => {
     expect(preview()).toHaveAttribute("src", "data:image/jpeg;base64,/tmp/b.png");
   });
 
+  it("a lista mostra a imagem em geração, não fica em pendente 0", async () => {
+    render(
+      <QueueLivePreview
+        job={{
+          id: "job-live",
+          name: "f",
+          status: "running",
+          endRetry: false,
+          items: [
+            {
+              id: "a",
+              status: "pending",
+              prompt: "ferreiro",
+              count: 5,
+              mesh: "none",
+              images: 0,
+              meshes: 0,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: /Pendente · 0\/5/ })).toBeInTheDocument();
+    act(() => {
+      progress.emit?.({
+        step: 2,
+        total: 20,
+        preview: null,
+        phase: "sample",
+        index: 0,
+        count: 5,
+      });
+    });
+    expect(screen.getByRole("button", { name: /Imagens · 1\/5/ })).toBeInTheDocument();
+  });
+
   it("abre a pasta ao clicar num item concluído", async () => {
     store.job = finished;
     opened.path = "";

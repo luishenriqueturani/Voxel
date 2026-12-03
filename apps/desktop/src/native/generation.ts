@@ -158,6 +158,19 @@ export async function listenToGenerationProgress(
   });
 }
 
+export const LORA_IGNORED_EVENT = "generation://lora-ignored";
+
+export async function listenToIgnoredLoras(
+  onIgnored: (files: string[]) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => undefined;
+  }
+  return listen<{ files: string[] }>(LORA_IGNORED_EVENT, (event) => {
+    onIgnored(event.payload.files);
+  });
+}
+
 function isModelCheck(value: unknown): value is ModelCheck {
   if (typeof value !== "object" || value === null) {
     return false;

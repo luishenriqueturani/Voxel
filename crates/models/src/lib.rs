@@ -1,5 +1,6 @@
 //! Catálogo versionado, download retomável e selo de compatibilidade.
 
+mod base;
 mod catalog;
 mod companions;
 mod download;
@@ -10,6 +11,7 @@ mod import;
 mod package;
 mod seal;
 
+pub use base::{lora_family, model_family};
 pub use catalog::{BackendId, BackendNeed, Catalog, Kind, Model, ModelError, Sidecar, Source};
 pub use download::{DownloadJob, Transfer, fetch, prepare_download, prepare_sidecar};
 pub use family::{

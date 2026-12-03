@@ -60,12 +60,16 @@ impl<'a> LiveExecutor<'a> {
 impl QueueExecutor for LiveExecutor<'_> {
     fn generate(
         &self,
+        item_id: &str,
         resolved: &QueueResolved,
         start: u32,
         remaining: u32,
     ) -> Result<Vec<QueueOutput>, String> {
         let (width, height) = frame_size(resolved.resolution, &resolved.aspect);
         let seed = parse_seed(&resolved.seed).map(|value| value.saturating_add(i64::from(start)));
+        let database = self.database.clone();
+        let item = item_id.to_owned();
+        let mut done = start;
         let image = generate::generate(
             self.app,
             self.database,
@@ -92,6 +96,17 @@ impl QueueExecutor for LiveExecutor<'_> {
                 family: String::new(),
                 output_dir: resolved.output_dir.clone(),
                 loras: resolved.loras.clone(),
+            },
+            &mut |file| {
+                done = done.saturating_add(1);
+                let _ = database.note_queue_image(
+                    &item,
+                    &QueueOutput {
+                        path: file.path.clone(),
+                        seed: Some(file.seed),
+                    },
+                    done,
+                );
             },
         )?;
         Ok(image
@@ -177,6 +192,7 @@ pub trait QueueExecutor {
     /// Falha se o worker recusar o pedido.
     fn generate(
         &self,
+        item_id: &str,
         resolved: &QueueResolved,
         start: u32,
         remaining: u32,
@@ -226,9 +242,17 @@ pub fn drive_step(database: &Database, executor: &dyn QueueExecutor) -> Result<b
     database
         .mark_queue_running(&job.id)
         .map_err(|error| error.to_string())?;
+    database
+        .mark_queue_item_busy(&item.id, action)
+        .map_err(|error| error.to_string())?;
     let current = progress.get(index).ok_or("item de fila ausente")?;
     match run_action(database, executor, item, action, current)? {
-        Step::Stopped => return Ok(false),
+        Step::Stopped => {
+            database
+                .release_unstarted_item(&item.id)
+                .map_err(|error| error.to_string())?;
+            return Ok(false);
+        }
         Step::Outputs(outputs) => {
             let added = u32::try_from(outputs.len()).unwrap_or(0);
             if let Some(state) = progress.get_mut(index) {
@@ -289,7 +313,7 @@ fn run_action(
     let mut remaining = current.count.saturating_sub(current.images).max(1);
     loop {
         let result = match action {
-            Action::Images => executor.generate(&resolved, current.images, remaining),
+            Action::Images => executor.generate(&item.id, &resolved, current.images, remaining),
             Action::Mesh => {
                 let image = item
                     .image_paths
@@ -345,247 +369,4 @@ pub fn drive_until_idle(database: &Database, executor: &dyn QueueExecutor) -> Re
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{QueueExecutor, drive_until_idle};
-    use crate::db::flows::{FlowDraft, FlowItem, FlowOverrides, MeshMode};
-    use crate::db::{Database, QueueOutput, QueueResolved};
-
-    struct Fake {
-        fail_on: Option<String>,
-        vram_once: std::sync::Mutex<bool>,
-        logs: std::sync::Mutex<Vec<String>>,
-        steps: std::sync::Mutex<Vec<String>>,
-    }
-
-    impl Fake {
-        fn new(fail_on: Option<&str>) -> Self {
-            Self {
-                fail_on: fail_on.map(ToOwned::to_owned),
-                vram_once: std::sync::Mutex::default(),
-                logs: std::sync::Mutex::default(),
-                steps: std::sync::Mutex::default(),
-            }
-        }
-
-        fn vram_once() -> Self {
-            let fake = Self::new(None);
-            *fake.vram_once.lock().expect("vram") = true;
-            fake
-        }
-    }
-
-    impl QueueExecutor for Fake {
-        fn generate(
-            &self,
-            resolved: &QueueResolved,
-            start: u32,
-            remaining: u32,
-        ) -> Result<Vec<QueueOutput>, String> {
-            self.steps
-                .lock()
-                .expect("steps")
-                .push(format!("img:{}:{}", resolved.prompt, resolved.resolution));
-            if self.fail_on.as_deref() == Some(resolved.prompt.as_str()) {
-                return Err("gpu".to_owned());
-            }
-            {
-                let mut once = self.vram_once.lock().expect("vram");
-                if *once {
-                    *once = false;
-                    return Err("CUDA out of memory".to_owned());
-                }
-            }
-            Ok((0..remaining)
-                .map(|offset| QueueOutput {
-                    path: format!("{}-{}.png", resolved.prompt, start + offset),
-                    seed: Some(i64::from(start + offset)),
-                })
-                .collect())
-        }
-
-        fn mesh(&self, image: &str, optimize: bool) -> Result<QueueOutput, String> {
-            self.steps
-                .lock()
-                .expect("steps")
-                .push(format!("mesh:{image}:{optimize}"));
-            if optimize {
-                let mut once = self.vram_once.lock().expect("vram");
-                if *once {
-                    *once = false;
-                    return Err("CUDA out of memory".to_owned());
-                }
-            }
-            Ok(QueueOutput {
-                path: format!("{image}.glb"),
-                seed: None,
-            })
-        }
-
-        fn write_log(&self, summary: &str, detail: &str) -> Result<String, String> {
-            let path = format!("/tmp/{summary}.log");
-            self.logs
-                .lock()
-                .expect("logs")
-                .push(format!("{path}:{detail}"));
-            Ok(path)
-        }
-    }
-
-    fn items() -> Vec<FlowItem> {
-        vec![
-            FlowItem {
-                id: "a".to_owned(),
-                prompt: "ferreiro".to_owned(),
-                count: 1,
-                mesh: MeshMode::All,
-                template_id: None,
-                overrides: FlowOverrides::default(),
-            },
-            FlowItem {
-                id: "b".to_owned(),
-                prompt: "guarda".to_owned(),
-                count: 1,
-                mesh: MeshMode::None,
-                template_id: None,
-                overrides: FlowOverrides::default(),
-            },
-        ]
-    }
-
-    fn queued() -> (Database, String) {
-        let database = Database::open_in_memory().unwrap();
-        database.migrate().unwrap();
-        let flow = database
-            .create_flow(&FlowDraft {
-                name: "NPCs".to_owned(),
-                template_id: None,
-                path: None,
-                output_dir: None,
-                loras: Vec::new(),
-                items: items(),
-            })
-            .unwrap();
-        let job = database.enqueue_flow(&flow.id).unwrap();
-        (database, job.id)
-    }
-
-    #[test]
-    fn intercala_imagens_e_3d_e_segue_o_proximo_item() {
-        let (database, id) = queued();
-        let fake = Fake::new(None);
-        drive_until_idle(&database, &fake).unwrap();
-        let job = database.queue_job(&id).unwrap();
-        assert_eq!(job.status, "done");
-        assert_eq!(job.items[0].status, "done");
-        assert_eq!(job.items[1].status, "done");
-        assert_eq!(
-            fake.steps.lock().expect("steps").as_slice(),
-            [
-                "img:ferreiro:512",
-                "mesh:ferreiro-0.png:false",
-                "img:guarda:512"
-            ]
-        );
-        assert!(fake.logs.lock().expect("logs").is_empty());
-        assert!(database.active_queue_job().unwrap().is_none());
-    }
-
-    #[test]
-    fn falha_isolada_grava_log_e_nao_para_a_fila() {
-        let (database, id) = queued();
-        let fake = Fake::new(Some("ferreiro"));
-        drive_until_idle(&database, &fake).unwrap();
-        let job = database.queue_job(&id).unwrap();
-        assert_eq!(job.items[0].status, "failed");
-        assert_eq!(job.items[0].error_log.as_deref(), Some("/tmp/ferreiro.log"));
-        assert_eq!(job.items[1].status, "done");
-        assert_eq!(job.status, "done");
-        assert!(!fake.logs.lock().expect("logs").is_empty());
-        assert_eq!(
-            fake.steps.lock().expect("steps").as_slice(),
-            ["img:ferreiro:512", "img:guarda:512", "img:ferreiro:512"]
-        );
-    }
-
-    #[test]
-    fn falta_de_vram_repete_com_resolucao_menor() {
-        let (database, id) = queued();
-        let fake = Fake::vram_once();
-        drive_until_idle(&database, &fake).unwrap();
-        let job = database.queue_job(&id).unwrap();
-        assert_eq!(job.items[0].status, "done");
-        assert_eq!(job.items[0].resolved.resolution, 256);
-        assert_eq!(
-            fake.steps.lock().expect("steps").as_slice()[..2],
-            ["img:ferreiro:512", "img:ferreiro:256"]
-        );
-        assert!(fake.logs.lock().expect("logs").is_empty());
-    }
-
-    struct Stopper<'a> {
-        database: &'a Database,
-        pause: bool,
-    }
-
-    impl QueueExecutor for Stopper<'_> {
-        fn generate(
-            &self,
-            _resolved: &QueueResolved,
-            _start: u32,
-            _remaining: u32,
-        ) -> Result<Vec<QueueOutput>, String> {
-            if self.pause {
-                self.database.pause_queue().unwrap();
-            } else {
-                self.database.cancel_queue().unwrap();
-            }
-            Err("cancelado".to_owned())
-        }
-
-        fn mesh(&self, _image: &str, _optimize: bool) -> Result<QueueOutput, String> {
-            Err("cancelado".to_owned())
-        }
-
-        fn write_log(&self, _summary: &str, _detail: &str) -> Result<String, String> {
-            Ok("/tmp/stop.log".to_owned())
-        }
-    }
-
-    #[test]
-    fn pausar_nao_marca_o_item_como_falho() {
-        let (database, id) = queued();
-        drive_until_idle(
-            &database,
-            &Stopper {
-                database: &database,
-                pause: true,
-            },
-        )
-        .unwrap();
-        let job = database.queue_job(&id).unwrap();
-        assert_eq!(job.status, "paused");
-        assert_eq!(job.items[0].status, "pending");
-        assert!(database.active_queue_job().unwrap().is_none());
-        database.resume_queue().unwrap();
-        let fake = Fake::new(None);
-        drive_until_idle(&database, &fake).unwrap();
-        assert_eq!(database.queue_job(&id).unwrap().status, "done");
-    }
-
-    #[test]
-    fn cancelar_interrompe_os_pendentes() {
-        let (database, id) = queued();
-        drive_until_idle(
-            &database,
-            &Stopper {
-                database: &database,
-                pause: false,
-            },
-        )
-        .unwrap();
-        let job = database.queue_job(&id).unwrap();
-        assert_eq!(job.status, "cancelled");
-        assert_eq!(job.items[0].status, "cancelled");
-        assert_eq!(job.items[1].status, "cancelled");
-    }
-}
+mod tests;

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AppExtraView } from "./components/layout/AppExtraView";
 import { ErrorModal } from "./components/layout/ErrorModal";
 import { HardwareChangeNotice } from "./components/layout/HardwareChangeNotice";
+import { IgnoredLorasNotice } from "./components/layout/IgnoredLorasNotice";
 import { PowerNotice } from "./components/layout/PowerNotice";
 import type { GenerationParams, OutputMode } from "./components/layout/PromptPanel";
 import type { SettingSection } from "./components/layout/SettingsView";
@@ -23,7 +24,7 @@ import { usePythonEnvironment } from "./hooks/usePythonEnvironment";
 import { useSetupSession } from "./hooks/useSetupSession";
 import { blankEdit } from "./lib/edit";
 import { type FlowMenuCommand, IDLE_FLOW_COMMAND } from "./lib/flow";
-import { type LoraPick, selectableLoras } from "./lib/lora";
+import { familyOf, type LoraPick, selectableLoras } from "./lib/lora";
 import { applyTheme, LANGUAGE_KEY, resolveTheme, type Theme } from "./lib/preferences";
 import { actionOf, applySafeRetry, canSafeRetry, type SafeRetry } from "./lib/safeRetry";
 import { prefersDark, SUMMARY_KEYS } from "./lib/shell";
@@ -370,6 +371,7 @@ export default function App() {
         {powerGpu !== null ? (
           <PowerNotice gpu={powerGpu} onDismiss={() => setPowerGpu(null)} />
         ) : null}
+        <IgnoredLorasNotice />
         {view !== "welcome" ? (
           <HardwareChangeNotice
             change={setup.change}
@@ -402,7 +404,7 @@ export default function App() {
             models={panel.models}
             modelId={panel.modelId}
             onModelChange={panel.onModelChange}
-            loraOptions={selectableLoras(library)}
+            loraOptions={selectableLoras(library, familyOf(library, panel.modelId))}
             loras={loras}
             onLorasChange={setLoras}
             params={params}

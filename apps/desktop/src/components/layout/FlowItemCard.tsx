@@ -30,7 +30,7 @@ type FlowItemCardProps = {
   templates: PromptTemplate[];
   imageModels: PanelModel[];
   meshModels: PanelModel[];
-  loraOptions: readonly LoraOption[];
+  loraOptionsFor: (modelId: string) => readonly LoraOption[];
   flowLoras: readonly LoraPick[];
   onChange: (item: FlowItem) => void;
   onMove: (from: number, to: number) => void;
@@ -55,7 +55,7 @@ export function FlowItemCard({
   templates,
   imageModels,
   meshModels,
-  loraOptions,
+  loraOptionsFor,
   flowLoras,
   onChange,
   onMove,
@@ -169,7 +169,7 @@ export function FlowItemCard({
         </div>
       </fieldset>
       <LoraFields
-        options={loraOptions}
+        options={loraOptionsFor(resolved.model2d)}
         value={inheritLoras(item.overrides.loras, flowLoras)}
         inherited={item.overrides.loras === undefined}
         onChange={(loras) => patch({ ...item.overrides, loras })}

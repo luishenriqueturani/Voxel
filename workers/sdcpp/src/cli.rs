@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use crate::args;
+use crate::lora_log::LoraScan;
 use crate::run::Running;
 
 const TAIL: usize = 16_384;
@@ -16,6 +17,7 @@ pub(crate) struct Finished {
     pub code: Option<i32>,
     pub signal: Option<i32>,
     pub detail: String,
+    pub ignored_loras: Vec<String>,
 }
 
 impl Finished {
@@ -43,6 +45,7 @@ pub(crate) fn listed_device(binary: &Path, backend: &str) -> Result<String, Stri
         code: output.status.code(),
         signal: unix_signal(output.status),
         detail: String::new(),
+        ignored_loras: Vec::new(),
     };
     Err(format_failure(
         binary,
@@ -175,8 +178,9 @@ pub(crate) fn spawn(
         }
     });
     let mut stdout_tail = String::new();
+    let mut scan = LoraScan::default();
     if let Some(stdout) = stdout {
-        read_progress(stdout, running, preview, &sink, &mut stdout_tail);
+        read_progress(stdout, running, preview, &sink, &mut stdout_tail, &mut scan);
     }
     stop_watch.store(true, std::sync::atomic::Ordering::Relaxed);
     // Mata o grupo ainda com o líder zumbi, antes do `wait` libertar o PID.
@@ -193,6 +197,7 @@ pub(crate) fn spawn(
         code: status.code(),
         signal: unix_signal(status),
         detail: String::new(),
+        ignored_loras: scan.ignored,
     };
     let detail = format_failure(binary, args, &finished, &stdout_tail, &stderr_text);
     Ok(Finished { detail, ..finished })
@@ -204,6 +209,7 @@ fn read_progress(
     preview: &Path,
     sink: &ProgressSink,
     stdout_tail: &mut String,
+    scan: &mut LoraScan,
 ) {
     let mut reader = BufReader::new(stdout);
     let mut pending = String::new();
@@ -220,6 +226,7 @@ fn read_progress(
         let chunk = String::from_utf8_lossy(&buffer[..read]);
         pending.push_str(&chunk);
         push_tail(stdout_tail, &chunk);
+        scan.push(&chunk);
         if let Some(phase) = args::parse_load_phase(&pending) {
             sink.phase(phase.step());
         }
@@ -426,6 +433,7 @@ kill -SEGV $$
             code: None,
             signal: Some(6),
             detail: String::new(),
+            ignored_loras: Vec::new(),
         };
         let text = format_failure(
             Path::new("/opt/sd-cli"),

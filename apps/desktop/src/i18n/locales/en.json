@@ -91,6 +91,8 @@
     "count": "Image count",
     "loras": "Style LoRAs",
     "noLora": "No LoRA installed",
+    "noLoraForModel": "No installed LoRA fits this model",
+    "loraMismatch": "Doesn't fit the chosen model: the engine will ignore this LoRA.",
     "loraAdd": "Add LoRA",
     "loraRemove": "Remove",
     "loraStrength": "Strength of {{name}}",
@@ -657,6 +659,11 @@
     "compareBack": "Back to the grid",
     "compareA": "Variation A",
     "compareB": "Variation B"
+  },
+  "loraIgnored": {
+    "body_one": "The engine ignored the LoRA {{names}}: it belongs to another model family and changed nothing in the image.",
+    "body_other": "The engine ignored the LoRAs {{names}}: they belong to another model family and changed nothing in the image.",
+    "dismiss": "Got it"
   },
   "power": {
     "body": "The {{gpu}} uses the 12V-2x6 connector, which has melt reports. A 300 W power limit is recommended.",

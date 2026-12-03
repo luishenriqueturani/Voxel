@@ -52,7 +52,10 @@ impl LiveJobs {
             .as_ref()
             .map(|job| (job.port, job.token.clone(), job.job_id.clone()));
         if let Some((port, token, job_id)) = job {
-            let _ = WorkerProcess::cancel_at(port, &token, &job_id);
+            // O cliente HTTP bloqueante não pode morrer dentro do runtime async.
+            std::thread::spawn(move || {
+                let _ = WorkerProcess::cancel_at(port, &token, &job_id);
+            });
         }
     }
 

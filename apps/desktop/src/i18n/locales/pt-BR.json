@@ -91,6 +91,8 @@
     "count": "Quantidade de imagens",
     "loras": "LoRAs de estilo",
     "noLora": "Nenhum LoRA instalado",
+    "noLoraForModel": "Nenhum LoRA instalado serve para este modelo",
+    "loraMismatch": "Não serve para o modelo escolhido: o motor vai ignorar este LoRA.",
     "loraAdd": "Adicionar LoRA",
     "loraRemove": "Remover",
     "loraStrength": "Força de {{name}}",
@@ -657,6 +659,11 @@
     "compareBack": "Voltar à grade",
     "compareA": "Variação A",
     "compareB": "Variação B"
+  },
+  "loraIgnored": {
+    "body_one": "O motor ignorou o LoRA {{names}}: ele é de outra família e não mudou nada na imagem.",
+    "body_other": "O motor ignorou os LoRAs {{names}}: eles são de outra família e não mudaram nada na imagem.",
+    "dismiss": "Entendi"
   },
   "power": {
     "body": "A {{gpu}} usa o conector 12V-2x6, com relatos de derretimento. Recomendamos limitar a potência da placa a 300 W.",

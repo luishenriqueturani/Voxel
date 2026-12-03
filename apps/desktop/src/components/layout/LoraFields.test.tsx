@@ -33,6 +33,25 @@ describe("LoraFields", () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  it("só oferece o LoRA compatível e avisa do escolhido que não serve", async () => {
+    const user = userEvent.setup();
+    render(
+      <LoraFields
+        options={[
+          { id: "anime", name: "Anime Qwen", compatible: true },
+          { id: "kafka", name: "Kafka Flux", compatible: false },
+        ]}
+        value={[{ id: "kafka", strength: 1 }]}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Kafka Flux")).toBeInTheDocument();
+    expect(screen.getByText(/o motor vai ignorar este LoRA/)).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Adicionar LoRA" }));
+    expect(screen.getByRole("option", { name: "Anime Qwen" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Kafka Flux" })).not.toBeInTheDocument();
+  });
+
   it("guarda o nome longo no title e não deixa o controle na mesma linha", () => {
     const name = "Moss-image-nsfw-uncensored-lora · mergec-m-muito-longo";
     render(

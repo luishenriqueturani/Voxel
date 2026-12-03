@@ -1,6 +1,7 @@
 //! Fila persistida: jobs, itens, saídas e logs de falha isolada.
 
 mod control;
+mod live;
 mod picks;
 mod report;
 mod store;
@@ -111,7 +112,7 @@ fn resolve_item(
     }
 }
 
-fn new_id() -> String {
+pub(super) fn new_id() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
     format!("{}-q{sequence}", unix_now())

@@ -26,6 +26,18 @@ pub struct ImageMetadata {
     pub elapsed_ms: i64,
     pub created_at: String,
     pub file: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub loras: Vec<UsedLora>,
+}
+
+/// `LoRA` pedido para a imagem; `ignored` quando o motor não aplicou nenhuma camada.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsedLora {
+    pub id: String,
+    pub strength: f64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ignored: bool,
 }
 
 /// `~/Imagens/Voxel`, ou o que `XDG_PICTURES_DIR` apontar, mais `Voxel`.
@@ -321,6 +333,7 @@ mod tests {
             elapsed_ms: 10,
             created_at: "2026-10-19T00:00:00Z".to_owned(),
             file: "imagem_01.png".to_owned(),
+            loras: Vec::new(),
         }
     }
 

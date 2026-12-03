@@ -22,6 +22,21 @@ type QueueLivePreviewProps = {
 
 const STATUSES = ["pending", "images", "mesh", "done", "failed", "cancelled"] as const;
 
+function rowProgress(
+  entry: QueueItem,
+  runningId: string | undefined,
+  liveIndex: number,
+  liveCount: number,
+): { status: string; done: number } {
+  if (entry.id !== runningId || liveCount === 0) {
+    return { status: entry.status, done: entry.images };
+  }
+  return {
+    status: entry.status === "pending" ? "images" : entry.status,
+    done: Math.min(entry.count, Math.max(entry.images, liveIndex + 1)),
+  };
+}
+
 function statusKey(status: string): (typeof STATUSES)[number] {
   return STATUSES.find((item) => item === status) ?? "pending";
 }
@@ -48,6 +63,9 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
   const thumbSrc = shownPath === null ? "" : (thumbs[shownPath] ?? "");
   const showLive = generating && liveSrc !== null && !chosen;
   const src = showLive ? liveSrc : (previewSrc ?? thumbSrc);
+  const runningId =
+    job?.items.find((entry) => entry.status === "images" || entry.status === "mesh")?.id ??
+    (generating ? job?.items.find((entry) => entry.status === "pending")?.id : undefined);
   const counts = queueCounts(job);
   const pathKey = paths.join("|");
   const phase = livePhase ?? (liveTotal > 0 ? null : "engine");
@@ -212,24 +230,27 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
             </div>
           ) : null}
           <ol className="flex max-h-48 flex-col gap-1 overflow-y-auto">
-            {job.items.map((entry, index) => (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  aria-pressed={entry.id === item?.id}
-                  className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1 text-left text-sm hover:bg-zinc-200 aria-pressed:bg-zinc-200 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-800"
-                  onClick={() => void pickItem(entry)}
-                >
-                  <span className="min-w-0 truncate">
-                    {t("flows.item", { index: index + 1 })}: {entry.prompt}
-                  </span>
-                  <span className="shrink-0 text-zinc-500">
-                    {t(`queue.itemStatus.${statusKey(entry.status)}`)} · {entry.images}/
-                    {entry.count}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {job.items.map((entry, index) => {
+              const progress = rowProgress(entry, runningId, liveIndex, liveCount);
+              return (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    aria-pressed={entry.id === item?.id}
+                    className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1 text-left text-sm hover:bg-zinc-200 aria-pressed:bg-zinc-200 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-800"
+                    onClick={() => void pickItem(entry)}
+                  >
+                    <span className="min-w-0 truncate">
+                      {t("flows.item", { index: index + 1 })}: {entry.prompt}
+                    </span>
+                    <span className="shrink-0 text-zinc-500">
+                      {t(`queue.itemStatus.${statusKey(progress.status)}`)} · {progress.done}/
+                      {entry.count}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </>
       )}

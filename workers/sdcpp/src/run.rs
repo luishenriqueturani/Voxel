@@ -162,6 +162,7 @@ fn finish(
         on_progress,
     )?;
     if status.success() && is_png(&work.output) {
+        crate::lora_log::write_sidecar(&work.output, &status.ignored_loras);
         return Ok(work.output.clone());
     }
     if running.cancel.load(Ordering::Relaxed) {
@@ -171,14 +172,16 @@ fn finish(
         cli::persist_log(&work.latent, &status.detail);
         return Err(status.detail);
     }
-    decode_saved(
+    let decoded = decode_saved(
         binary,
         model,
         &work.output,
         &work.device,
         &work.latent,
         running,
-    )
+    )?;
+    crate::lora_log::write_sidecar(&work.output, &status.ignored_loras);
+    Ok(decoded)
 }
 
 /// Decodifica um latente já gravado, na ordem de fallback.

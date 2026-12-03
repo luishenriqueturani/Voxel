@@ -2,6 +2,7 @@ mod args;
 mod cli;
 mod group;
 mod layout;
+mod lora_log;
 mod peft;
 mod run;
 mod server;

@@ -31,6 +31,7 @@ export type ListedModel = {
   reason: ListedReason | null;
   architecture: string | null;
   kind: string;
+  family?: string | null;
   path: string | null;
 };
 

@@ -20,6 +20,7 @@ vi.mock("./native/generation", () => ({
   saveGeneratedImage: vi.fn(async () => undefined),
   copyPreview: vi.fn(async () => undefined),
   listenToGenerationProgress: vi.fn(async () => () => undefined),
+  listenToIgnoredLoras: vi.fn(async () => () => undefined),
 }));
 
 vi.mock("./native/menu", () => ({

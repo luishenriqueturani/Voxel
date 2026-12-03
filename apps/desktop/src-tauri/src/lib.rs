@@ -325,7 +325,7 @@ async fn generate_image(
     let database = database.inner().clone();
     let paths = paths.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        generate::generate(&app, &database, &paths, &request)
+        generate::generate(&app, &database, &paths, &request, &mut |_| {})
     })
     .await
     .map_err(|error| error.to_string())?

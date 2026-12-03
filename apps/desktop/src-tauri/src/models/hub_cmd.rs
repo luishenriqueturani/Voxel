@@ -186,6 +186,7 @@ fn listed_download(
             reason: None,
             architecture: None,
             kind: "image".to_owned(),
+            family: None,
             path: None,
         };
     };
@@ -201,6 +202,7 @@ fn listed_download(
         reason: None,
         architecture: None,
         kind: "image".to_owned(),
+        family: None,
         path: package_store::safe_relative(dir, &stored.open)
             .ok()
             .map(|path| path.to_string_lossy().into_owned()),
