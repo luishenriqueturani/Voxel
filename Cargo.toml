@@ -34,6 +34,22 @@ pedantic = { level = "warn", priority = -1 }
 [profile.dev.package.voxel-sdcpp]
 opt-level = 3
 
+# Sem otimização, decodificar um PNG para a prévia leva segundos no `make dev`.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

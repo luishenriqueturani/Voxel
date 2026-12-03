@@ -226,11 +226,17 @@ pub async fn queue_thumbnails(paths: Vec<String>) -> Vec<QueueThumb> {
 #[tauri::command]
 pub async fn queue_preview(path: String) -> Option<QueuePreview> {
     tauri::async_runtime::spawn_blocking(move || {
-        let preview = voxel_imaging::preview_for_ui(
-            std::path::Path::new(&path),
-            voxel_imaging::UI_PREVIEW_EDGE,
-        )
-        .ok()?;
+        let file = std::path::Path::new(&path);
+        if let Ok(Some((bytes, mime))) =
+            voxel_imaging::small_file_for_ui(file, voxel_imaging::UI_PREVIEW_EDGE)
+        {
+            return Some(QueuePreview {
+                mime: mime.to_owned(),
+                preview: crate::setup::encode_base64(&bytes),
+                path,
+            });
+        }
+        let preview = voxel_imaging::preview_for_ui(file, voxel_imaging::UI_PREVIEW_EDGE).ok()?;
         if preview.bytes.is_empty() {
             return None;
         }

@@ -16,7 +16,7 @@ use voxel_protocol::{BackgroundRemover, JobOutput, RemoveBackgroundRequest, Work
 
 pub use error::ImagingError;
 pub use mask::fit_mask_to_source;
-pub use thumb::{UI_PREVIEW_EDGE, UiPreview, preview_for_ui, thumbnail_jpeg};
+pub use thumb::{UI_PREVIEW_EDGE, UiPreview, preview_for_ui, small_file_for_ui, thumbnail_jpeg};
 pub use upscale::{
     MAX_OUTPUT_EDGE, PaddedInput, TILE_RETRY, TILE_TIGHT, UpscalePass, UpscalePlan, UpscaleScale,
     UpscaleStyle, chosen_file_dest, chosen_folder_dest, command_args, finish_upscale, fits_output,

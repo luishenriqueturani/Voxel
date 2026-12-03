@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openLocalPath } from "../../native/files";
 import { imageSrc, listenToGenerationProgress } from "../../native/generation";
@@ -44,6 +44,7 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
     job?.items.some((entry) => entry.status === "images" || entry.status === "mesh") === true;
   const generating = job?.status === "running" || itemBusy;
   const [chosen, setChosen] = useState(false);
+  const previews = useRef(new Map<string, string>());
   const thumbSrc = shownPath === null ? "" : (thumbs[shownPath] ?? "");
   const showLive = generating && liveSrc !== null && !chosen;
   const src = showLive ? liveSrc : (previewSrc ?? thumbSrc);
@@ -67,6 +68,12 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
   }, [pathKey]);
 
   useEffect(() => {
+    const kept = new Set(pathKey.split("|"));
+    for (const path of previews.current.keys()) {
+      if (!kept.has(path)) {
+        previews.current.delete(path);
+      }
+    }
     if (pathKey === "") {
       setThumbs((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
@@ -84,12 +91,16 @@ export function QueueLivePreview({ job, queued = false, held = false }: QueueLiv
   }, [pathKey]);
 
   useEffect(() => {
-    if (shownPath === null || showLive) {
-      setPreviewSrc(null);
+    const cached = shownPath === null ? undefined : previews.current.get(shownPath);
+    setPreviewSrc(cached ?? null);
+    if (shownPath === null || showLive || cached !== undefined) {
       return;
     }
     let cancelled = false;
     void loadQueuePreview(shownPath).then((next) => {
+      if (next !== null) {
+        previews.current.set(shownPath, next);
+      }
       if (!cancelled) {
         setPreviewSrc(next);
       }

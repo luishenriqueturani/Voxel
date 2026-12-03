@@ -68,6 +68,30 @@ pub fn preview_for_ui(path: &Path, edge: u32) -> Result<UiPreview, ImagingError>
     })
 }
 
+/// O próprio arquivo, se já for PNG ou JPEG e couber em `edge`×`edge`.
+///
+/// Lê só o cabeçalho; devolve `None` quando a imagem precisa ser reduzida.
+///
+/// # Errors
+///
+/// Falha se o arquivo não puder ser lido.
+pub fn small_file_for_ui(
+    path: &Path,
+    edge: u32,
+) -> Result<Option<(Vec<u8>, &'static str)>, ImagingError> {
+    let reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    let mime = match reader.format() {
+        Some(image::ImageFormat::Png) => "image/png",
+        Some(image::ImageFormat::Jpeg) => "image/jpeg",
+        _ => return Ok(None),
+    };
+    let (width, height) = reader.into_dimensions()?;
+    if width > edge || height > edge {
+        return Ok(None);
+    }
+    Ok(Some((std::fs::read(path)?, mime)))
+}
+
 impl UiPreview {
     #[must_use]
     pub fn mime(&self) -> &'static str {
@@ -98,7 +122,7 @@ fn encode(
 mod tests {
     use std::path::PathBuf;
 
-    use super::{preview_for_ui, thumbnail_jpeg};
+    use super::{preview_for_ui, small_file_for_ui, thumbnail_jpeg};
 
     #[test]
     fn miniatura_de_png_sai_em_jpeg() {
@@ -125,6 +149,23 @@ mod tests {
         assert!(!preview.jpeg);
         assert!(preview.transparent);
         assert!(preview.bytes.starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn png_pequeno_vai_inteiro_e_o_grande_nao() {
+        let path = PathBuf::from(format!(
+            "/tmp/voxel-thumb-pequeno-{}.png",
+            std::process::id()
+        ));
+        image::RgbImage::from_pixel(8, 4, image::Rgb([10, 20, 30]))
+            .save(&path)
+            .unwrap();
+        let small = small_file_for_ui(&path, 8).unwrap();
+        let big = small_file_for_ui(&path, 4).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(small, Some((bytes, "image/png")));
+        assert_eq!(big, None);
     }
 
     #[test]
