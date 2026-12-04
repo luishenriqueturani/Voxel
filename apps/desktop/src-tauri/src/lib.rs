@@ -3,6 +3,7 @@ mod caption;
 mod db;
 mod debug_log;
 mod diagnosis;
+mod engines;
 mod error_opinion;
 mod error_search;
 mod flows;
@@ -226,9 +227,21 @@ async fn run_setup(app: AppHandle, database: State<'_, Database>) -> Result<Setu
         if setup::status(&database)?.completed {
             return setup::status(&database);
         }
-        setup::execute(&database, &discover(), |step| {
+        let prepared = setup::prepare(&database, |detail| {
+            let _ = app.emit(
+                "setup://progress",
+                setup::SetupStep {
+                    id: "engines".to_owned(),
+                    state: "installing".to_owned(),
+                    detail: detail.to_owned(),
+                },
+            );
+        })?;
+        let mut snapshot = setup::execute(&database, &prepared.bins, |step| {
             let _ = app.emit("setup://progress", step);
-        })
+        })?;
+        snapshot.steps.insert(1, prepared.engines);
+        Ok(snapshot)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -246,7 +259,17 @@ async fn confirm_setup(
     tauri::async_runtime::spawn_blocking(move || {
         let gate = app.state::<SetupGate>();
         let _hold = gate.0.lock().map_err(|_| "setup ocupado".to_owned())?;
-        setup::confirm(&database, &discover(), &choices, |step| {
+        let prepared = setup::prepare(&database, |detail| {
+            let _ = app.emit(
+                "setup://progress",
+                setup::SetupStep {
+                    id: "engines".to_owned(),
+                    state: "installing".to_owned(),
+                    detail: detail.to_owned(),
+                },
+            );
+        })?;
+        setup::confirm(&database, &prepared.bins, &choices, |step| {
             let _ = app.emit("setup://progress", step);
         })
     })

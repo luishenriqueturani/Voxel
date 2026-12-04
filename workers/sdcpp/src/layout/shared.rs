@@ -7,6 +7,59 @@ use std::path::{Path, PathBuf};
 
 use super::{ModelParts, components_in, is_qwen_image, read_index};
 
+/// VAE do Flux (`ae.safetensors`) e o Qwen3 4B, em qualquer pacote do mesmo Hub.
+pub fn borrow_z_image(model: &Path, parts: &mut ModelParts) {
+    if parts.vae.is_some() && parts.llm.is_some() {
+        return;
+    }
+    let Some(hub) = model
+        .ancestors()
+        .find(|dir| dir.file_name() == Some("hub".as_ref()))
+    else {
+        return;
+    };
+    let mut dirs = vec![hub.to_path_buf()];
+    for _ in 0..5 {
+        if parts.vae.is_some() && parts.llm.is_some() {
+            return;
+        }
+        let mut next = Vec::new();
+        for dir in dirs {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    next.push(path);
+                    continue;
+                }
+                take_z_piece(model, &path, parts);
+            }
+        }
+        dirs = next;
+    }
+}
+
+fn take_z_piece(model: &Path, path: &Path, parts: &mut ModelParts) {
+    if path == model {
+        return;
+    }
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return;
+    };
+    let name = name.to_ascii_lowercase();
+    if parts.vae.is_none() && (name == "ae.safetensors" || name == "ae.sft") {
+        parts.vae = Some(path.to_path_buf());
+        return;
+    }
+    let weight = super::weight_name(&name);
+    let qwen3 = name.contains("qwen") && (name.contains("4b") || name.contains("3_4b"));
+    if parts.llm.is_none() && weight && qwen3 {
+        parts.llm = Some(path.to_path_buf());
+    }
+}
+
 pub fn borrow_missing(model: &Path, parts: &mut ModelParts) {
     let Some(hub) = model
         .ancestors()

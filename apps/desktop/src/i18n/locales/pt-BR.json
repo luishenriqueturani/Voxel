@@ -712,6 +712,7 @@
       "no_backend": "Nenhum backend de imagem foi escolhido."
     },
     "hardware": "{{detail}}",
+    "engines": "Motor de imagem",
     "profile": "Perfil {{profile}}",
     "backend": "{{backend}}",
     "backends": {
@@ -735,7 +736,8 @@
       "skipped": "já tinha quebrado",
       "unavailable": "ausente",
       "not_needed": "não foi preciso",
-      "done": "pronto"
+      "done": "pronto",
+      "installing": "baixando"
     }
   }
 }

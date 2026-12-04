@@ -712,6 +712,7 @@
       "no_backend": "No image backend was chosen."
     },
     "hardware": "{{detail}}",
+    "engines": "Image engine",
     "profile": "Profile {{profile}}",
     "backend": "{{backend}}",
     "backends": {
@@ -735,7 +736,8 @@
       "skipped": "already failed",
       "unavailable": "missing",
       "not_needed": "not needed",
-      "done": "done"
+      "done": "done",
+      "installing": "downloading"
     }
   }
 }

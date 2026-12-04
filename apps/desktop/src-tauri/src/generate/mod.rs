@@ -1,21 +1,18 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use voxel_hardware::{GenerationDefaults, Profile, defaults_for};
 use voxel_models::{clamp_cfg, family_of};
-use voxel_protocol::{ImageBackend, LoadModelRequest, ModelKind, WorkerEvent, WorkerProcess};
+use voxel_protocol::{ImageBackend, LoadModelRequest, ModelKind, WorkerProcess};
 
-use crate::image_job::{self, ImageCall};
-
-use crate::db::{Database, GenerationRecord};
-use crate::output::{self, ImageMetadata};
+use crate::db::Database;
+use crate::output;
 use crate::paths::AppPaths;
 use crate::probe::{SdBinaries, discover};
 
+mod batch;
 mod config;
 mod fallback;
 mod progress;
@@ -78,6 +75,8 @@ pub struct GeneratedImage {
     pub seed: i64,
     pub model_id: String,
     pub images: Vec<GeneratedFile>,
+    /// Todas as posições do lote foram tentadas. Pausa e cancelamento deixam isto falso.
+    pub finished: bool,
 }
 
 /// Uma imagem já gravada nesta geração.
@@ -264,91 +263,7 @@ impl RenderCtx<'_> {
         if jobs.stopped() {
             return Err("cancelado".to_owned());
         }
-        self.render_images(backend, &worker)
-    }
-
-    fn render_images(
-        &mut self,
-        backend: &str,
-        worker: &WorkerProcess,
-    ) -> Result<GeneratedImage, String> {
-        let jobs = self.app.state::<crate::live_job::LiveJobs>();
-        let folder = output::item_directory(
-            &output::today_dir(&output_root_of(self.request)),
-            &self.request.prompt,
-        );
-        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-        let seed = self.request.seed.unwrap_or_else(random_seed);
-        let mut last_path = String::new();
-        let mut saved = Vec::new();
-        let mut images = Vec::new();
-        for index in 0..self.limits.count {
-            let file = format!("imagem_{:02}.png", index + 1);
-            let output = folder.join(&file);
-            if jobs.stopped() {
-                break;
-            }
-            let image_seed = seed.saturating_add(i64::from(index));
-            let started = Instant::now();
-            let ignored = match render_one(
-                self.app,
-                worker,
-                self.tagged,
-                self.limits,
-                &output,
-                image_seed,
-                index,
-            ) {
-                Ok(()) => crate::lora::report_ignored(self.app, &output),
-                Err(error) if error.contains("cancelado") => break,
-                Err(error) => return Err(error),
-            };
-            let metadata = metadata_for(
-                self.request,
-                backend,
-                self.limits,
-                image_seed,
-                &file,
-                started,
-                &ignored,
-            );
-            output::embed_metadata(&output, &metadata)?;
-            self.database
-                .record_generation(&record_of(&metadata, &output))
-                .map_err(|error| error.to_string())?;
-            if index == 0 {
-                crate::caption::schedule(self.app, self.database, self.paths, &self.request.prompt);
-            }
-            let path = output.display().to_string();
-            progress::emit_ready(
-                self.app,
-                self.limits.steps,
-                progress::preview_base64(&output),
-                index,
-                self.limits.count,
-                path.clone(),
-                image_seed,
-            );
-            last_path.clone_from(&path);
-            let saved_file = GeneratedFile {
-                path,
-                seed: image_seed,
-            };
-            (self.on_saved)(&saved_file);
-            images.push(saved_file);
-            saved.push(metadata);
-            output::write_metadata(&folder, &saved)?;
-        }
-        let _ = worker.unload();
-        if images.is_empty() {
-            return Err("cancelado".to_owned());
-        }
-        Ok(GeneratedImage {
-            path: last_path,
-            seed,
-            model_id: self.request.model_id.clone(),
-            images,
-        })
+        batch::render(self, backend, &worker)
     }
 }
 
@@ -377,119 +292,6 @@ fn limits_of(request: &GenerateRequest) -> Limits {
 }
 
 pub(crate) use progress::keep_step;
-
-fn render_one(
-    app: &AppHandle,
-    worker: &WorkerProcess,
-    request: &GenerateRequest,
-    limits: &Limits,
-    output: &Path,
-    seed: i64,
-    index: u32,
-) -> Result<(), String> {
-    let job_id = format!("gen-{}-{index}", std::process::id());
-    let jobs = app.state::<crate::live_job::LiveJobs>();
-    jobs.track(worker.port(), worker.token(), &job_id);
-    if jobs.stopped() {
-        return Err("cancelado".to_owned());
-    }
-    let port = worker.port();
-    let token = worker.token().to_owned();
-    let watched = job_id.clone();
-    let emitter = app.clone();
-    let expected = limits.steps;
-    let image_count = limits.count;
-    let stop = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&stop);
-    let watch = std::thread::spawn(move || {
-        let _ = WorkerProcess::watch_until(port, &token, &watched, &flag, |event| {
-            if let WorkerEvent::Progress(step) = event {
-                let preview = step
-                    .preview_path
-                    .as_deref()
-                    .and_then(|path| progress::preview_base64(Path::new(path)));
-                // O img2img anda menos passos que o pedido. O decode em tiles não traz prévia.
-                if !keep_step(step.total, expected, preview.is_some()) {
-                    return;
-                }
-                progress::emit_step(&emitter, step.step, step.total, preview, index, image_count);
-            }
-        });
-    });
-    progress::emit_phase(app, "model", index, image_count);
-    let generated = image_job::submit(
-        worker,
-        &ImageCall {
-            mode: request.mode.clone(),
-            prompt: request.prompt.clone(),
-            negative_prompt: request.negative_prompt.clone(),
-            model_id: request.model_id.clone(),
-            width: limits.width,
-            height: limits.height,
-            steps: limits.steps,
-            cfg: limits.cfg,
-            seed,
-            strength: request.strength,
-            source_path: request.source_path.clone(),
-            mask_png: request.mask_png.clone(),
-            output: output.to_path_buf(),
-            job_id,
-        },
-    );
-    stop.store(true, Ordering::Relaxed);
-    let _ = watch.join();
-    if let Err(error) = generated {
-        if app.state::<crate::live_job::LiveJobs>().stopped() || error.contains("cancelado") {
-            let _ = std::fs::remove_file(output);
-            return Err("cancelado".to_owned());
-        }
-        return Err(error);
-    }
-    Ok(())
-}
-
-fn metadata_for(
-    request: &GenerateRequest,
-    backend: &str,
-    limits: &Limits,
-    seed: i64,
-    file: &str,
-    started: Instant,
-    ignored: &[String],
-) -> ImageMetadata {
-    ImageMetadata {
-        prompt: request.prompt.clone(),
-        negative_prompt: request.negative_prompt.clone(),
-        model_id: request.model_id.clone(),
-        backend: backend.to_owned(),
-        seed,
-        steps: limits.steps,
-        width: limits.width,
-        height: limits.height,
-        cfg: limits.cfg,
-        elapsed_ms: i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
-        created_at: output::utc_timestamp(output::unix_now()),
-        file: file.to_owned(),
-        loras: crate::lora::used(&request.loras, ignored),
-    }
-}
-
-fn record_of(metadata: &ImageMetadata, output: &Path) -> GenerationRecord {
-    GenerationRecord {
-        path: output.display().to_string(),
-        prompt: metadata.prompt.clone(),
-        negative_prompt: metadata.negative_prompt.clone(),
-        model_id: metadata.model_id.clone(),
-        backend: metadata.backend.clone(),
-        seed: metadata.seed,
-        steps: metadata.steps,
-        width: metadata.width,
-        height: metadata.height,
-        cfg: metadata.cfg,
-        elapsed_ms: metadata.elapsed_ms,
-        created_at: metadata.created_at.clone(),
-    }
-}
 
 fn resolve_model(
     folders: &[PathBuf],
@@ -561,6 +363,9 @@ fn worker_binary() -> Result<PathBuf, String> {
             return Ok(path);
         }
     }
+    if let Some(path) = bundled_worker() {
+        return Ok(path);
+    }
     let mut starts = Vec::new();
     if let Ok(current) = std::env::current_dir() {
         starts.push(current);
@@ -584,6 +389,36 @@ fn worker_binary() -> Result<PathBuf, String> {
         }
     }
     Err("worker voxel-sdcpp ausente".to_owned())
+}
+
+fn bundled_worker() -> Option<PathBuf> {
+    worker_beside(&std::env::current_exe().ok()?)
+}
+
+fn worker_beside(executable: &Path) -> Option<PathBuf> {
+    let parent = executable.parent()?;
+    for name in ["voxel-sdcpp", "voxel-sdcpp-x86_64-unknown-linux-gnu"] {
+        let candidate = parent.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    let mut libs = Vec::new();
+    if let Some(usr) = parent.parent() {
+        libs.push(usr.join("lib"));
+    }
+    if let Some(appdir) = std::env::var_os("APPDIR") {
+        libs.push(PathBuf::from(appdir).join("usr/lib"));
+    }
+    for lib in libs {
+        for folder in ["Voxel", "voxel"] {
+            let candidate = lib.join(folder).join("voxel-sdcpp");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

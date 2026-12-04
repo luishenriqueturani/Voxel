@@ -79,6 +79,66 @@ pub fn status(database: &Database) -> Result<SetupSnapshot, String> {
     })
 }
 
+/// Motores prontos para o teste e a linha que a boas-vindas mostra.
+pub struct PreparedSetup {
+    pub bins: SdBinaries,
+    pub engines: SetupStep,
+}
+
+/// Baixa o `sd-cli` que falta e aponta o teste para um SD 1.5 da biblioteca.
+///
+/// # Errors
+///
+/// Falha se os diretórios do aplicativo não puderem ser resolvidos.
+pub fn prepare(database: &Database, mut note: impl FnMut(&str)) -> Result<PreparedSetup, String> {
+    let app_paths = crate::paths::AppPaths::from_env().map_err(|error| error.to_string())?;
+    let machine = voxel_hardware::detect();
+    let found = crate::probe::discover();
+    let report = crate::engines::ensure(
+        &app_paths.data,
+        &machine,
+        |id| match id {
+            "vulkan" => found.vulkan.clone(),
+            "rocm" => found.rocm.clone(),
+            "cpu" => found.cpu.clone(),
+            _ => None,
+        },
+        &mut note,
+    );
+    let mut bins = crate::probe::discover();
+    crate::probe::adopt_model(&mut bins, &crate::models::libraries(&app_paths, database));
+    let names = ready_names(&bins);
+    let has_model = bins.model.as_ref().is_some_and(|path| path.is_file());
+    let detail = report.summary(&names, has_model);
+    let state = if report.failed.iter().any(|(id, _)| id == "Vulkan") {
+        "failed"
+    } else {
+        "done"
+    };
+    Ok(PreparedSetup {
+        bins,
+        engines: SetupStep {
+            id: "engines".to_owned(),
+            state: state.to_owned(),
+            detail,
+        },
+    })
+}
+
+fn ready_names(bins: &SdBinaries) -> Vec<&str> {
+    let mut names = Vec::new();
+    if bins.vulkan.is_some() {
+        names.push("Vulkan");
+    }
+    if bins.rocm.is_some() {
+        names.push("ROCm");
+    }
+    if bins.cpu.is_some() {
+        names.push("CPU");
+    }
+    names
+}
+
 /// Detecta o hardware, testa os backends em processo isolado e grava o que quebrou.
 ///
 /// # Errors

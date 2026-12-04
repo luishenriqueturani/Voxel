@@ -11,7 +11,7 @@ mod tests;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-pub use header::{bare_diffusion, is_flux, is_lora, is_qwen_image};
+pub use header::{bare_diffusion, is_flux, is_lora, is_qwen_image, is_z_image};
 pub use shared::{bind_loras, find_qwen_base};
 
 /// Partes que o `sd-cli` abre em separado.
@@ -39,11 +39,12 @@ pub fn extend_model(args: &mut Vec<String>, model: &Path) {
     if parts.checkpoint.is_none() && parts.diffusion.is_none() {
         parts.checkpoint = Some(model.to_path_buf());
     }
-    let offload = parts.diffusion.as_ref().is_some_and(|path| {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_none_or(|ext| !ext.eq_ignore_ascii_case("gguf"))
-    });
+    let offload = is_z_image(model)
+        || parts.diffusion.as_ref().is_some_and(|path| {
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .is_none_or(|ext| !ext.eq_ignore_ascii_case("gguf"))
+        });
     push(&mut parts.checkpoint, args, "-m");
     push(&mut parts.diffusion, args, "--diffusion-model");
     push(&mut parts.clip_l, args, "--clip_l");
@@ -65,6 +66,14 @@ pub fn missing_parts(model: &Path) -> Vec<&'static str> {
         } else {
             vec!["modelo-base"]
         };
+    }
+    if is_z_image(model) || (bare_diffusion(model) && is_qwen_image(model)) {
+        let parts = parts_for(model);
+        let needed = [("VAE", parts.vae.is_none()), ("LLM", parts.llm.is_none())];
+        return needed
+            .into_iter()
+            .filter_map(|(name, missing)| missing.then_some(name))
+            .collect();
     }
     if !bare_diffusion(model) {
         return Vec::new();
@@ -89,11 +98,51 @@ pub fn missing_parts(model: &Path) -> Vec<&'static str> {
 #[must_use]
 pub fn sampling_method(model: &Path) -> &'static str {
     let parts = parts_for(model);
-    if is_qwen_image(model) || is_flux(model) || parts.llm.is_some() || parts.t5xxl.is_some() {
+    if is_qwen_image(model)
+        || is_z_image(model)
+        || is_flux(model)
+        || parts.llm.is_some()
+        || parts.t5xxl.is_some()
+    {
         "euler"
     } else {
         "euler_a"
     }
+}
+
+/// Passos e CFG que o arquivo aguenta. O Z-Image Turbo foi destilado em 8 passos com CFG 1.
+#[must_use]
+pub fn image_schedule(model: &Path, steps: i64, cfg: f64) -> (i64, f64) {
+    let turbo = is_z_image(model)
+        && model
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.to_ascii_lowercase().contains("turbo"));
+    if turbo {
+        (steps.clamp(1, 8), 1.0)
+    } else {
+        (steps, cfg)
+    }
+}
+
+/// Pacote que o motor não abre. A mensagem vai direto para a fila.
+#[must_use]
+pub fn engine_block(path: &Path) -> Option<&'static str> {
+    let class = read_index(path)?
+        .get("_class_name")?
+        .as_str()?
+        .to_ascii_lowercase();
+    if class.contains("glm") {
+        return Some(
+            "o gerador ainda não abre o GLM-Image: o motor não reconhece essa arquitetura",
+        );
+    }
+    if class.contains("hunyuandit") {
+        return Some(
+            "o gerador ainda não abre o HunyuanDiT: o motor não reconhece essa arquitetura",
+        );
+    }
+    None
 }
 
 /// Backend de execução. O `sd-cli` trata um nome solto como backend principal;
@@ -173,6 +222,9 @@ fn parts_for(path: &Path) -> ModelParts {
             ..ModelParts::empty()
         };
     }
+    if is_z_image(path) {
+        return z_image_parts(path);
+    }
     if bare_diffusion(path) {
         let mut parts = path.parent().map_or_else(ModelParts::empty, components_in);
         parts.checkpoint = None;
@@ -201,6 +253,66 @@ impl ModelParts {
             vae: None,
         }
     }
+}
+
+fn z_image_parts(path: &Path) -> ModelParts {
+    let dir = path.parent();
+    let mut parts = ModelParts {
+        diffusion: Some(path.to_path_buf()),
+        vae: dir.and_then(local_vae),
+        llm: dir.and_then(local_llm),
+        tokenizer: dir.and_then(tokenizer_file),
+        ..ModelParts::empty()
+    };
+    shared::borrow_z_image(path, &mut parts);
+    parts
+}
+
+fn local_vae(dir: &Path) -> Option<PathBuf> {
+    for name in ["ae.safetensors", "ae.sft"] {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    component_weight(&dir.join("vae")).or_else(|| first_weight(&dir.join("vae")))
+}
+
+fn local_llm(dir: &Path) -> Option<PathBuf> {
+    for folder in ["text_encoder", "text_encoders", "llm"] {
+        if let Some(file) =
+            component_weight(&dir.join(folder)).or_else(|| first_weight(&dir.join(folder)))
+        {
+            return Some(file);
+        }
+    }
+    None
+}
+
+fn weight_name(name: &str) -> bool {
+    Path::new(name).extension().is_some_and(|ext| {
+        ext.eq_ignore_ascii_case("gguf")
+            || ext.eq_ignore_ascii_case("safetensors")
+            || ext.eq_ignore_ascii_case("sft")
+    })
+}
+
+fn first_weight(dir: &Path) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut found = None;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_str()?.to_ascii_lowercase();
+        if name.contains("-of-") {
+            continue;
+        }
+        if weight_name(&name) {
+            found = Some(entry.path());
+            if name.contains("qwen") || name.starts_with("ae.") {
+                return found;
+            }
+        }
+    }
+    found
 }
 
 fn components_in(root: &Path) -> ModelParts {

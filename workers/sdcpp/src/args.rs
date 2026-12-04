@@ -245,6 +245,7 @@ pub fn image_args(
     let mut args = Vec::new();
     crate::layout::extend_model(&mut args, model);
     let prompt = crate::layout::bind_loras(&mut args, model, &job.prompt);
+    let (steps, cfg) = crate::layout::image_schedule(model, job.steps, job.cfg_scale);
     args.extend([
         "-p".to_owned(),
         prompt,
@@ -257,7 +258,7 @@ pub fn image_args(
         "--preview-interval".to_owned(),
         "1".to_owned(),
         "--steps".to_owned(),
-        job.steps.to_string(),
+        steps.to_string(),
         "-W".to_owned(),
         job.width.to_string(),
         "-H".to_owned(),
@@ -265,7 +266,7 @@ pub fn image_args(
         "--seed".to_owned(),
         job.seed.to_string(),
         "--cfg-scale".to_owned(),
-        job.cfg_scale.to_string(),
+        cfg.to_string(),
         "--sampling-method".to_owned(),
         crate::layout::sampling_method(model).to_owned(),
         "--backend".to_owned(),

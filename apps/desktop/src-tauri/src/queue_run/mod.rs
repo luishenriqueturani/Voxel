@@ -10,8 +10,8 @@ use crate::generate::{self, GenerateRequest};
 use crate::mesh::{self, MeshOptimize};
 use crate::paths::AppPaths;
 use voxel_queue::{
-    Action, cancelled, job_finished, lighten_mesh, lighten_resolution, next_action, record_failure,
-    record_images, record_mesh, vram_error,
+    Action, cancelled, close_image_phase, job_finished, lighten_mesh, lighten_resolution,
+    next_action, record_failure, record_images, record_mesh, vram_error,
 };
 
 const SIDE_MIN: u32 = 256;
@@ -64,7 +64,7 @@ impl QueueExecutor for LiveExecutor<'_> {
         resolved: &QueueResolved,
         start: u32,
         remaining: u32,
-    ) -> Result<Vec<QueueOutput>, String> {
+    ) -> Result<ImageBatch, String> {
         let (width, height) = frame_size(resolved.resolution, &resolved.aspect);
         let seed = parse_seed(&resolved.seed).map(|value| value.saturating_add(i64::from(start)));
         let database = self.database.clone();
@@ -109,14 +109,17 @@ impl QueueExecutor for LiveExecutor<'_> {
                 );
             },
         )?;
-        Ok(image
-            .images
-            .into_iter()
-            .map(|file| QueueOutput {
-                path: file.path,
-                seed: Some(file.seed),
-            })
-            .collect())
+        Ok(ImageBatch {
+            finished: image.finished,
+            outputs: image
+                .images
+                .into_iter()
+                .map(|file| QueueOutput {
+                    path: file.path,
+                    seed: Some(file.seed),
+                })
+                .collect(),
+        })
     }
 
     fn mesh(&self, image: &str, optimize: bool) -> Result<QueueOutput, String> {
@@ -196,7 +199,7 @@ pub trait QueueExecutor {
         resolved: &QueueResolved,
         start: u32,
         remaining: u32,
-    ) -> Result<Vec<QueueOutput>, String>;
+    ) -> Result<ImageBatch, String>;
 
     /// Gera a malha de uma variação já pronta.
     ///
@@ -213,8 +216,17 @@ pub trait QueueExecutor {
     fn write_log(&self, summary: &str, detail: &str) -> Result<String, String>;
 }
 
+/// Imagens que saíram e se o lote tentou todas as posições pedidas.
+pub struct ImageBatch {
+    pub outputs: Vec<QueueOutput>,
+    pub finished: bool,
+}
+
 enum Step {
-    Outputs(Vec<QueueOutput>),
+    Outputs {
+        outputs: Vec<QueueOutput>,
+        close_images: bool,
+    },
     Failed(String),
     Stopped,
 }
@@ -253,11 +265,19 @@ pub fn drive_step(database: &Database, executor: &dyn QueueExecutor) -> Result<b
                 .map_err(|error| error.to_string())?;
             return Ok(false);
         }
-        Step::Outputs(outputs) => {
+        Step::Outputs {
+            outputs,
+            close_images,
+        } => {
             let added = u32::try_from(outputs.len()).unwrap_or(0);
             if let Some(state) = progress.get_mut(index) {
                 match action {
-                    Action::Images => record_images(state, added),
+                    Action::Images => {
+                        record_images(state, added);
+                        if close_images {
+                            close_image_phase(state);
+                        }
+                    }
                     Action::Mesh => record_mesh(state),
                 }
             }
@@ -321,11 +341,22 @@ fn run_action(
                     .ok_or_else(|| "imagem ausente".to_owned())?;
                 executor
                     .mesh(image, resolved.postprocess)
-                    .map(|output| vec![output])
+                    .map(|output| ImageBatch {
+                        outputs: vec![output],
+                        finished: true,
+                    })
             }
         };
         match result {
-            Ok(outputs) => return Ok(Step::Outputs(outputs)),
+            Ok(batch) => {
+                let saved = u32::try_from(batch.outputs.len()).unwrap_or(0);
+                let close_images =
+                    matches!(action, Action::Images) && batch.finished && saved < remaining;
+                return Ok(Step::Outputs {
+                    outputs: batch.outputs,
+                    close_images,
+                });
+            }
             Err(error) if cancelled(&error) => return Ok(Step::Stopped),
             Err(error) if vram_error(&error) && lighten(&mut resolved, action, &mut remaining) => {
                 database

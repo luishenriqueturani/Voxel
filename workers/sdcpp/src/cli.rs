@@ -34,6 +34,7 @@ pub(crate) fn listed_device(binary: &Path, backend: &str) -> Result<String, Stri
         .env_remove("PYTORCH_ROCM_ARCH")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    library_env(&mut command, binary);
     let output = output_with_retry(&mut command)?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -139,6 +140,7 @@ pub(crate) fn spawn(
     for (key, value) in env {
         command.env(key, value);
     }
+    library_env(&mut command, binary);
     crate::group::isolate(&mut command);
     let mut child = crate::group::spawn(&mut command)?;
     let pgid = child.id();
@@ -276,6 +278,19 @@ fn push_stream(text: &mut String, name: &str, body: &str) {
     text.push_str(" ---\n");
     text.push_str(trimmed);
     text.push('\n');
+}
+
+fn library_env(command: &mut Command, binary: &Path) {
+    let Some(dir) = binary.parent() else {
+        return;
+    };
+    if !dir.join("libstable-diffusion.so").is_file() {
+        return;
+    }
+    let dir = dir.to_string_lossy().into_owned();
+    let value =
+        std::env::var("LD_LIBRARY_PATH").map_or_else(|_| dir.clone(), |old| format!("{dir}:{old}"));
+    command.env("LD_LIBRARY_PATH", value);
 }
 
 fn push_tail(slot: &mut String, chunk: &str) {

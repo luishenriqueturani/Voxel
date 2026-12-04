@@ -1,7 +1,7 @@
-use super::header::{bare_diffusion, is_lora, is_qwen_image};
+use super::header::{bare_diffusion, is_lora, is_qwen_image, is_z_image};
 use super::{
-    extend_model, extend_rocm_flags, extend_runtime_flags, missing_parts, parts_for,
-    runtime_backend, sampling_method, tensor_type_rules,
+    engine_block, extend_model, extend_rocm_flags, extend_runtime_flags, image_schedule,
+    missing_parts, parts_for, runtime_backend, sampling_method, tensor_type_rules,
 };
 
 fn touch(path: &std::path::Path) {
@@ -407,6 +407,28 @@ fn a_pasta_com_unet_continua_no_checkpoint() {
 }
 
 #[test]
+fn o_gguf_da_variavel_z_image_abre_diffusion() {
+    let Ok(path) = std::env::var("VOXEL_ZIMAGE_GGUF") else {
+        return;
+    };
+    let path = std::path::PathBuf::from(path);
+    if !path.is_file() {
+        return;
+    }
+    assert!(is_z_image(&path));
+    assert_eq!(missing_parts(&path), Vec::<&str>::new());
+    let mut args = Vec::new();
+    extend_model(&mut args, &path);
+    assert!(
+        args.windows(2)
+            .any(|pair| pair[0] == "--diffusion-model" && pair[1] == path.display().to_string())
+    );
+    assert!(args.iter().any(|arg| arg == "--vae"));
+    assert!(args.iter().any(|arg| arg == "--llm"));
+    assert_eq!(image_schedule(&path, 20, 7.0), (8, 1.0));
+}
+
+#[test]
 fn o_gguf_da_variavel_e_diffusion_solto() {
     let Ok(path) = std::env::var("VOXEL_FLUX_GGUF") else {
         return;
@@ -433,6 +455,82 @@ fn um_arquivo_comum_continua_no_checkpoint() {
     assert_eq!(parts.checkpoint.unwrap(), file);
     assert_eq!(runtime_backend(&file, "Vulkan0"), "Vulkan0");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn o_z_image_turbo_abre_como_diffusion_com_vae_e_llm() {
+    let root = std::env::temp_dir().join(format!("voxel-zimage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    touch(&root.join("vae/ae.safetensors"));
+    touch(&root.join("text_encoder/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"));
+    let gguf = root.join("z-image-turbo-BF16.gguf");
+    write_lumina_gguf(&gguf);
+    assert!(is_z_image(&gguf));
+    assert!(bare_diffusion(&gguf));
+    let parts = parts_for(&gguf);
+    assert_eq!(parts.diffusion.as_deref(), Some(gguf.as_path()));
+    assert!(parts.checkpoint.is_none());
+    assert!(parts.vae.is_some());
+    assert!(parts.llm.is_some());
+    assert!(missing_parts(&gguf).is_empty());
+    assert_eq!(sampling_method(&gguf), "euler");
+    assert_eq!(image_schedule(&gguf, 20, 7.0), (8, 1.0));
+    let mut args = Vec::new();
+    extend_model(&mut args, &gguf);
+    assert!(args.iter().any(|arg| arg == "--diffusion-model"));
+    assert!(args.iter().any(|arg| arg == "--vae"));
+    assert!(args.iter().any(|arg| arg == "--llm"));
+    assert!(args.iter().any(|arg| arg == "--offload-to-cpu"));
+    assert!(!args.iter().any(|arg| arg == "-m"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn o_z_image_sem_vizinhos_pede_vae_e_llm() {
+    let root = std::env::temp_dir().join(format!("voxel-zimage-solo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let gguf = root.join("z-image-turbo.gguf");
+    write_lumina_gguf(&gguf);
+    assert_eq!(missing_parts(&gguf), ["VAE", "LLM"]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn o_glm_e_o_hunyuan_dit_avisam_antes_de_abrir() {
+    let root = std::env::temp_dir().join(format!("voxel-sem-motor-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let glm = root.join("GLM-Image");
+    std::fs::create_dir_all(&glm).unwrap();
+    std::fs::write(
+        glm.join("model_index.json"),
+        r#"{"_class_name":"GlmImagePipeline"}"#,
+    )
+    .unwrap();
+    assert!(engine_block(&glm).unwrap().contains("GLM-Image"));
+    let hunyuan = root.join("HunyuanDiT");
+    std::fs::create_dir_all(&hunyuan).unwrap();
+    std::fs::write(
+        hunyuan.join("model_index.json"),
+        r#"{"_class_name":"HunyuanDiTPipeline"}"#,
+    )
+    .unwrap();
+    assert!(engine_block(&hunyuan).unwrap().contains("HunyuanDiT"));
+    assert!(engine_block(&root).is_none());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn write_lumina_gguf(path: &std::path::Path) {
+    let mut data = Vec::new();
+    data.extend(b"GGUF");
+    data.extend(&3u32.to_le_bytes());
+    data.extend(&0u64.to_le_bytes());
+    data.extend(&1u64.to_le_bytes());
+    push_str(&mut data, "general.architecture");
+    data.extend(&8u32.to_le_bytes());
+    push_str(&mut data, "lumina2");
+    std::fs::write(path, data).unwrap();
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use super::{QueueExecutor, drive_until_idle};
+use super::{ImageBatch, QueueExecutor, drive_until_idle};
 use crate::db::flows::{FlowDraft, FlowItem, FlowOverrides, MeshMode};
 use crate::db::{Database, QueueOutput, QueueResolved};
 
@@ -33,7 +33,7 @@ impl QueueExecutor for Fake {
         resolved: &QueueResolved,
         start: u32,
         remaining: u32,
-    ) -> Result<Vec<QueueOutput>, String> {
+    ) -> Result<ImageBatch, String> {
         self.steps
             .lock()
             .expect("steps")
@@ -48,12 +48,15 @@ impl QueueExecutor for Fake {
                 return Err("CUDA out of memory".to_owned());
             }
         }
-        Ok((0..remaining)
-            .map(|offset| QueueOutput {
-                path: format!("{}-{}.png", resolved.prompt, start + offset),
-                seed: Some(i64::from(start + offset)),
-            })
-            .collect())
+        Ok(ImageBatch {
+            finished: true,
+            outputs: (0..remaining)
+                .map(|offset| QueueOutput {
+                    path: format!("{}-{}.png", resolved.prompt, start + offset),
+                    seed: Some(i64::from(start + offset)),
+                })
+                .collect(),
+        })
     }
 
     fn mesh(&self, image: &str, optimize: bool) -> Result<QueueOutput, String> {
@@ -161,6 +164,67 @@ fn falha_isolada_grava_log_e_nao_para_a_fila() {
 }
 
 #[test]
+fn imagem_que_falha_deixa_o_item_seguir() {
+    let database = Database::open_in_memory().unwrap();
+    database.migrate().unwrap();
+    let flow = database
+        .create_flow(&FlowDraft {
+            name: "lote".to_owned(),
+            template_id: None,
+            path: None,
+            output_dir: None,
+            loras: Vec::new(),
+            items: vec![FlowItem {
+                id: "a".to_owned(),
+                prompt: "mago".to_owned(),
+                count: 3,
+                mesh: MeshMode::None,
+                template_id: None,
+                overrides: FlowOverrides::default(),
+            }],
+        })
+        .unwrap();
+    let job = database.enqueue_flow(&flow.id).unwrap();
+    drive_until_idle(&database, &OneOfThree).unwrap();
+    let loaded = database.queue_job(&job.id).unwrap();
+    assert_eq!(loaded.items[0].status, "done");
+    assert_eq!(loaded.items[0].images, 1);
+    assert_eq!(loaded.items[0].count, 3);
+    assert_eq!(loaded.status, "done");
+}
+
+struct OneOfThree;
+
+impl QueueExecutor for OneOfThree {
+    fn generate(
+        &self,
+        _item_id: &str,
+        resolved: &QueueResolved,
+        _start: u32,
+        _remaining: u32,
+    ) -> Result<ImageBatch, String> {
+        Ok(ImageBatch {
+            finished: true,
+            outputs: vec![QueueOutput {
+                path: format!("{}-0.png", resolved.prompt),
+                seed: Some(1),
+            }],
+        })
+    }
+
+    fn mesh(&self, image: &str, _optimize: bool) -> Result<QueueOutput, String> {
+        Ok(QueueOutput {
+            path: format!("{image}.glb"),
+            seed: None,
+        })
+    }
+
+    fn write_log(&self, summary: &str, _detail: &str) -> Result<String, String> {
+        Ok(format!("/tmp/{summary}.log"))
+    }
+}
+
+#[test]
 fn falta_de_vram_repete_com_resolucao_menor() {
     let (database, id) = queued();
     let fake = Fake::vram_once();
@@ -187,7 +251,7 @@ impl QueueExecutor for Stopper<'_> {
         _resolved: &QueueResolved,
         _start: u32,
         _remaining: u32,
-    ) -> Result<Vec<QueueOutput>, String> {
+    ) -> Result<ImageBatch, String> {
         if self.pause {
             self.database.pause_queue().unwrap();
         } else {

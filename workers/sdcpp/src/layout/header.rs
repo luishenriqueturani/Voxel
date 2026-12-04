@@ -21,6 +21,22 @@ pub fn is_qwen_image(path: &Path) -> bool {
     gguf_architecture(path).is_some_and(|arch| arch.starts_with("qwen_image"))
 }
 
+/// GGUF do Z-Image. O cabeçalho grava a arquitetura como `lumina2`.
+pub fn is_z_image(path: &Path) -> bool {
+    if !path.is_file() || is_lora(path) {
+        return false;
+    }
+    if gguf_architecture(path).is_some_and(|arch| arch == "lumina2") {
+        return true;
+    }
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            let name = name.to_ascii_lowercase();
+            name.contains("z-image") || name.contains("z_image")
+        })
+}
+
 /// GGUF ou safetensors do Flux, pelo `general.architecture` ou pelos `double_blocks`.
 pub fn is_flux(path: &Path) -> bool {
     gguf_architecture(path).is_some_and(|arch| arch == "flux" || arch.starts_with("flux"))
@@ -115,7 +131,7 @@ fn gguf_is_bare_diffusion(path: &Path) -> bool {
     let Some(architecture) = gguf_architecture(path) else {
         return false;
     };
-    if architecture.starts_with("qwen_image") {
+    if architecture.starts_with("qwen_image") || architecture == "lumina2" {
         return true;
     }
     if architecture != "flux" {

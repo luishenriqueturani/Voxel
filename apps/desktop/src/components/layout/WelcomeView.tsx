@@ -82,6 +82,9 @@ export function WelcomeView({
     if (step.id === "test") {
       return testStepLabel(step.detail, t);
     }
+    if (step.id === "engines") {
+      return step.detail === "" ? t("setup.engines") : step.detail;
+    }
     return t("setup.backend", { backend: t(`setup.backends.${step.id}`) });
   };
 

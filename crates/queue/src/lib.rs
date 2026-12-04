@@ -85,7 +85,22 @@ fn action_for(item: &ItemProgress) -> Option<Action> {
 }
 
 fn needs_mesh(item: &ItemProgress) -> bool {
-    item.mesh == MeshMode::All && item.images >= item.count && item.meshes < item.images
+    let phase_done = item.images >= item.count || item.status == ItemStatus::Mesh;
+    item.mesh == MeshMode::All && item.images > 0 && item.meshes < item.images && phase_done
+}
+
+/// O lote de imagens acabou, mesmo com alguma posição falha.
+///
+/// As imagens que saíram seguem para a malha. O item não pede de novo a que falhou.
+pub fn close_image_phase(item: &mut ItemProgress) {
+    if item.images == 0 {
+        return;
+    }
+    item.status = if item.mesh == MeshMode::All {
+        ItemStatus::Mesh
+    } else {
+        ItemStatus::Done
+    };
 }
 
 /// Depois de gravar mais imagens. O 3D só começa quando todas as imagens do item existem.
@@ -248,9 +263,9 @@ pub fn reorder(items: &[ItemProgress], pending_ids: &[usize]) -> Option<Vec<usiz
 #[cfg(test)]
 mod tests {
     use super::{
-        Action, ItemProgress, ItemStatus, MeshMode, cancelled, job_finished, lighten_mesh,
-        lighten_resolution, next_action, prepare_end_retry, progress_counts, record_cancel,
-        record_failure, record_images, record_mesh, reorder, vram_error,
+        Action, ItemProgress, ItemStatus, MeshMode, cancelled, close_image_phase, job_finished,
+        lighten_mesh, lighten_resolution, next_action, prepare_end_retry, progress_counts,
+        record_cancel, record_failure, record_images, record_mesh, reorder, vram_error,
     };
 
     #[test]
@@ -272,6 +287,24 @@ mod tests {
         assert_eq!(items[1].status, ItemStatus::Done);
         assert_eq!(next_action(&items), None);
         assert!(job_finished(&items, false));
+    }
+
+    #[test]
+    fn imagem_falha_nao_pede_outra_no_lugar() {
+        let mut items = vec![
+            ItemProgress::pending(3, MeshMode::None),
+            ItemProgress::pending(1, MeshMode::None),
+        ];
+        record_images(&mut items[0], 2);
+        close_image_phase(&mut items[0]);
+        assert_eq!(items[0].status, ItemStatus::Done);
+        assert_eq!(items[0].images, 2);
+        assert_eq!(next_action(&items), Some((1, Action::Images)));
+        let mut with_mesh = ItemProgress::pending(3, MeshMode::All);
+        record_images(&mut with_mesh, 2);
+        close_image_phase(&mut with_mesh);
+        assert_eq!(with_mesh.status, ItemStatus::Mesh);
+        assert_eq!(next_action(&[with_mesh.clone()]), Some((0, Action::Mesh)));
     }
 
     #[test]

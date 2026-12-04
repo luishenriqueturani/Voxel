@@ -100,6 +100,23 @@ fn a_proporcao_entra_na_grade_de_64() {
 }
 
 #[test]
+fn o_appimage_acha_o_worker_ao_lado_do_executavel() {
+    let root = std::env::temp_dir().join(format!("voxel-worker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let exe = root.join("usr/bin/voxel");
+    let worker = root.join("usr/lib/Voxel/voxel-sdcpp");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(worker.parent().unwrap()).unwrap();
+    std::fs::write(&exe, "").unwrap();
+    std::fs::write(&worker, "worker").unwrap();
+    assert_eq!(
+        super::worker_beside(&exe).as_deref(),
+        Some(worker.as_path())
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_previa_da_edicao_entra_mesmo_com_outro_total() {
     assert!(super::keep_step(20, 20, false));
     assert!(super::keep_step(15, 20, true));

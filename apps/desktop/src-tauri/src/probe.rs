@@ -65,7 +65,94 @@ pub fn discover() -> SdBinaries {
     {
         starts.push(parent.to_owned());
     }
-    discover_from(&starts, |key| std::env::var(key).ok())
+    let mut bins = discover_from(&starts, |key| std::env::var(key).ok());
+    if let Ok(paths) = crate::paths::AppPaths::from_env() {
+        adopt_installed(&mut bins, &paths.data);
+    }
+    share_cpu(&mut bins);
+    bins
+}
+
+/// Preenche com o `sd-cli` instalado pelo setup, sem cobrir o do repositório.
+pub fn adopt_installed(bins: &mut SdBinaries, data: &Path) {
+    let fill = |slot: &mut Option<PathBuf>, id: &str| {
+        if slot.is_none() {
+            *slot = crate::engines::installed(data, id);
+        }
+    };
+    fill(&mut bins.vulkan, "vulkan");
+    fill(&mut bins.rocm, "rocm");
+    fill(&mut bins.cpu, "cpu");
+}
+
+/// O pacote `Vulkan` também lista um dispositivo `CPU`.
+pub fn share_cpu(bins: &mut SdBinaries) {
+    if bins.cpu.is_none() {
+        bins.cpu.clone_from(&bins.vulkan);
+    }
+}
+
+/// Usa um SD 1.5 da biblioteca quando o caminho fixo do repositório não existe.
+pub fn adopt_model(bins: &mut SdBinaries, dirs: &[PathBuf]) {
+    if bins.model.as_ref().is_some_and(|path| path.is_file()) {
+        return;
+    }
+    bins.model = dirs.iter().find_map(|dir| sd15_in(dir, 0));
+}
+
+fn sd15_in(dir: &Path, depth: u8) -> Option<PathBuf> {
+    if depth > 6 {
+        return None;
+    }
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut nested = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            nested.push(path);
+            continue;
+        }
+        if is_sd15_file(&path) {
+            return Some(path);
+        }
+    }
+    nested
+        .into_iter()
+        .find_map(|path| sd15_in(&path, depth + 1))
+}
+
+fn is_sd15_file(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("lora") {
+        return false;
+    }
+    if lower == "v1-5-pruned-emaonly.safetensors" {
+        return true;
+    }
+    let Some(extension) = path.extension() else {
+        return false;
+    };
+    if !extension.eq_ignore_ascii_case("safetensors") && !extension.eq_ignore_ascii_case("gguf") {
+        return false;
+    }
+    voxel_models::family_of(path) == Some(voxel_models::ImageFamily::Sd15)
+}
+
+/// O pacote oficial carrega `libstable-diffusion.so` da própria pasta.
+pub(crate) fn share_library(command: &mut Command, binary: &Path) {
+    let Some(dir) = binary.parent() else {
+        return;
+    };
+    if !dir.join("libstable-diffusion.so").is_file() {
+        return;
+    }
+    let dir = dir.to_string_lossy().into_owned();
+    let value =
+        std::env::var("LD_LIBRARY_PATH").map_or_else(|_| dir.clone(), |old| format!("{dir}:{old}"));
+    command.env("LD_LIBRARY_PATH", value);
 }
 
 /// Roda a geração mínima num processo próprio. O override de ISA não chega no filho.
@@ -162,6 +249,7 @@ fn command_output(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     isolate(&mut command);
+    share_library(&mut command, binary);
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -389,6 +477,41 @@ exit 0
         assert!(forced.model.is_some());
         assert!(forced.vulkan.is_none());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn o_sd15_da_biblioteca_entra_no_lugar_do_caminho_fixo() {
+        let root = std::env::temp_dir().join(format!("voxel-sd15-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let model = root.join("hub").join("alguem").join("sd15");
+        std::fs::create_dir_all(&model).unwrap();
+        let file = model.join("v1-5-pruned-emaonly.safetensors");
+        std::fs::write(&file, "pesos").unwrap();
+        std::fs::write(model.join("lora.safetensors"), "lora").unwrap();
+        let mut bins = SdBinaries::default();
+        adopt_model(&mut bins, std::slice::from_ref(&root));
+        assert_eq!(bins.model.as_deref(), Some(file.as_path()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn o_motor_oficial_enxerga_as_bibliotecas_ao_lado() {
+        let dir = std::env::temp_dir().join(format!("voxel-libpath-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("libstable-diffusion.so"), "").unwrap();
+        let binary = dir.join("sd-cli");
+        std::fs::write(&binary, "").unwrap();
+        let mut command = Command::new("sh");
+        command.arg("-c").arg("printf %s \"$LD_LIBRARY_PATH\"");
+        share_library(&mut command, &binary);
+        let output = command.output().unwrap();
+        let expected = std::env::var("LD_LIBRARY_PATH").map_or_else(
+            |_| dir.display().to_string(),
+            |old| format!("{}:{old}", dir.display()),
+        );
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

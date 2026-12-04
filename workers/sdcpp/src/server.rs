@@ -116,6 +116,9 @@ async fn load_model(State(state): State<AppState>, Json(body): Json<LoadModelReq
     if !model_present(&path) {
         return reject(StatusCode::BAD_REQUEST, "modelo ausente");
     }
+    if let Some(message) = crate::layout::engine_block(&path) {
+        return reject(StatusCode::BAD_REQUEST, message);
+    }
     if crate::layout::is_lora(&path) && crate::layout::find_qwen_base(&path).is_none() {
         return reject(
             StatusCode::BAD_REQUEST,
