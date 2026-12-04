@@ -395,14 +395,44 @@ fn o_qwen_vai_no_llm() {
 }
 
 #[test]
-fn a_pasta_com_unet_continua_no_checkpoint() {
-    let root = std::env::temp_dir().join(format!("voxel-unet-{}", std::process::id()));
+fn a_pasta_sdxl_separa_o_unet_e_os_dois_clip() {
+    let root = std::env::temp_dir().join(format!("voxel-sdxl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
+    let index = r#"{
+        "_class_name": "StableDiffusionXLPipeline",
+        "text_encoder": ["transformers", "CLIPTextModel"],
+        "text_encoder_2": ["transformers", "CLIPTextModelWithProjection"],
+        "unet": ["diffusers", "UNet2DConditionModel"],
+        "vae": ["diffusers", "AutoencoderKL"]
+    }"#;
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("model_index.json"), index).unwrap();
     touch(&root.join("unet/diffusion_pytorch_model.safetensors"));
-    touch(&root.join("model_index.json"));
-    let parts = parts_for(&root);
-    assert_eq!(parts.checkpoint.unwrap(), root);
-    assert!(parts.diffusion.is_none());
+    touch(&root.join("unet/diffusion_pytorch_model.fp16.safetensors"));
+    touch(&root.join("text_encoder/model.safetensors"));
+    touch(&root.join("text_encoder/model.fp16.safetensors"));
+    touch(&root.join("text_encoder_2/model.safetensors"));
+    touch(&root.join("vae/diffusion_pytorch_model.safetensors"));
+    let mut args = Vec::new();
+    extend_model(&mut args, &root);
+    assert!(args.windows(2).any(|pair| {
+        pair[0] == "--diffusion-model"
+            && pair[1].ends_with("unet/diffusion_pytorch_model.safetensors")
+    }));
+    assert!(
+        args.windows(2).any(
+            |pair| pair[0] == "--clip_l" && pair[1].ends_with("text_encoder/model.safetensors")
+        )
+    );
+    assert!(args.windows(2).any(|pair| {
+        pair[0] == "--clip_g" && pair[1].ends_with("text_encoder_2/model.safetensors")
+    }));
+    assert!(
+        args.windows(2).any(|pair| pair[0] == "--vae"
+            && pair[1].ends_with("vae/diffusion_pytorch_model.safetensors"))
+    );
+    assert!(!args.windows(2).any(|pair| pair[0] == "-m"));
+    assert!(args.iter().any(|arg| arg == "--force-sdxl-vae-conv-scale"));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -426,6 +456,10 @@ fn o_gguf_da_variavel_z_image_abre_diffusion() {
     assert!(args.iter().any(|arg| arg == "--vae"));
     assert!(args.iter().any(|arg| arg == "--llm"));
     assert_eq!(image_schedule(&path, 20, 7.0), (8, 1.0));
+    assert_eq!(
+        image_schedule(std::path::Path::new("sdxl-turbo"), 20, 7.0),
+        (4, 1.0)
+    );
 }
 
 #[test]

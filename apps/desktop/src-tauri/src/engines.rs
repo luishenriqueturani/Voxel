@@ -173,13 +173,22 @@ fn place(package: &Package, staging: &Path, dest: &Path) -> Result<(), String> {
 }
 
 fn find_cli(dir: &Path) -> Option<PathBuf> {
-    let direct = dir.join("sd-cli");
+    find_named(dir, "sd-cli", 0)
+}
+
+fn find_named(dir: &Path, name: &str, depth: u8) -> Option<PathBuf> {
+    let direct = dir.join(name);
     if direct.is_file() {
         return Some(direct);
     }
+    if depth >= 4 {
+        return None;
+    }
     fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
-        let nested = entry.path().join("sd-cli");
-        nested.is_file().then_some(nested)
+        let path = entry.path();
+        path.is_dir()
+            .then(|| find_named(&path, name, depth + 1))
+            .flatten()
     })
 }
 
@@ -411,6 +420,20 @@ mod tests {
         assert!(report.failed.is_empty());
         assert!(!data.join("engines").exists());
         let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn acha_o_sd_cli_dentro_de_build_bin() {
+        let root = std::env::temp_dir().join(format!("voxel-rocm-zip-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bin = root.join("build").join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("sd-cli"), "x").unwrap();
+        assert_eq!(
+            find_cli(&root).as_deref(),
+            Some(bin.join("sd-cli").as_path())
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

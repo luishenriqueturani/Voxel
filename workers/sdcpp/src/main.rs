@@ -3,6 +3,7 @@ mod cli;
 mod group;
 mod layout;
 mod lora_log;
+mod moss_llm;
 mod peft;
 mod run;
 mod server;

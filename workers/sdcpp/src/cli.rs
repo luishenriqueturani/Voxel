@@ -181,11 +181,14 @@ pub(crate) fn spawn(
     });
     let mut stdout_tail = String::new();
     let mut scan = LoraScan::default();
-    if let Some(stdout) = stdout {
-        read_progress(stdout, running, preview, &sink, &mut stdout_tail, &mut scan);
-    }
+    let saved = if let Some(stdout) = stdout {
+        read_progress(stdout, running, preview, &sink, &mut stdout_tail, &mut scan)
+    } else {
+        false
+    };
     stop_watch.store(true, std::sync::atomic::Ordering::Relaxed);
-    // Mata o grupo ainda com o líder zumbi, antes do `wait` libertar o PID.
+    // O PNG já está no disco. O destrutor do ROCm segura a VRAM por minutos e,
+    // se o worker morrer antes, o grupo do `sd-cli` fica órfão. Mata agora.
     drop(guard);
     let status = child.wait().map_err(|error| error.to_string())?;
     let _ = group_watch.join();
@@ -196,13 +199,17 @@ pub(crate) fn spawn(
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
     let finished = Finished {
-        code: status.code(),
-        signal: unix_signal(status),
+        code: if saved { Some(0) } else { status.code() },
+        signal: if saved { None } else { unix_signal(status) },
         detail: String::new(),
         ignored_loras: scan.ignored,
     };
     let detail = format_failure(binary, args, &finished, &stdout_tail, &stderr_text);
     Ok(Finished { detail, ..finished })
+}
+
+fn image_was_saved(text: &str) -> bool {
+    text.contains("save result image") && text.contains("(success)")
 }
 
 fn read_progress(
@@ -212,7 +219,7 @@ fn read_progress(
     sink: &ProgressSink,
     stdout_tail: &mut String,
     scan: &mut LoraScan,
-) {
+) -> bool {
     let mut reader = BufReader::new(stdout);
     let mut pending = String::new();
     let mut buffer = [0_u8; 256];
@@ -229,6 +236,9 @@ fn read_progress(
         pending.push_str(&chunk);
         push_tail(stdout_tail, &chunk);
         scan.push(&chunk);
+        if image_was_saved(stdout_tail) {
+            return true;
+        }
         if let Some(phase) = args::parse_load_phase(&pending) {
             sink.phase(phase.step());
         }
@@ -238,6 +248,7 @@ fn read_progress(
             pending.clear();
         }
     }
+    false
 }
 
 fn format_failure(
@@ -439,6 +450,48 @@ kill -SEGV $$
             );
             std::thread::sleep(Duration::from_millis(20));
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_imagem_salva_mata_o_sd_cli_sem_esperar_o_destrutor() {
+        use std::time::{Duration, Instant};
+
+        use crate::run::Running;
+
+        let dir = std::env::temp_dir().join(format!(
+            "voxel-cli-save-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("destrutor");
+        let binary = script(
+            &dir,
+            &format!(
+                "#!/bin/sh\necho \"[I] save result image 0 to '/tmp/x.png' (success)\"\nsleep 30\ntouch '{}'\n",
+                marker.display()
+            ),
+        );
+        let running = Running::default();
+        let started = Instant::now();
+        let finished = spawn(
+            &binary,
+            &[],
+            &[],
+            &running,
+            &dir.join("preview.png"),
+            |_, _, _| {},
+        )
+        .unwrap();
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert_eq!(finished.code, Some(0));
+        assert!(finished.signal.is_none());
+        assert!(!marker.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

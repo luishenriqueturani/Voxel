@@ -23,6 +23,8 @@ pub struct ModelParts {
     pub diffusion: Option<PathBuf>,
     /// CLIP-L, no `--clip_l`.
     pub clip_l: Option<PathBuf>,
+    /// CLIP-G do SDXL, no `--clip_g`.
+    pub clip_g: Option<PathBuf>,
     /// T5-XXL, no `--t5xxl`.
     pub t5xxl: Option<PathBuf>,
     /// Codificador de texto LLM, no `--llm`.
@@ -45,13 +47,19 @@ pub fn extend_model(args: &mut Vec<String>, model: &Path) {
                 .and_then(|ext| ext.to_str())
                 .is_none_or(|ext| !ext.eq_ignore_ascii_case("gguf"))
         });
+    let sdxl = parts.clip_g.is_some();
     push(&mut parts.checkpoint, args, "-m");
     push(&mut parts.diffusion, args, "--diffusion-model");
     push(&mut parts.clip_l, args, "--clip_l");
+    push(&mut parts.clip_g, args, "--clip_g");
     push(&mut parts.t5xxl, args, "--t5xxl");
     push(&mut parts.llm, args, "--llm");
     push(&mut parts.tokenizer, args, "--tokenizer");
     push(&mut parts.vae, args, "--vae");
+    // Pasta SDXL: o motor não vê o checkpoint inteiro e decodifica o latente em branco.
+    if sdxl {
+        args.push("--force-sdxl-vae-conv-scale".to_owned());
+    }
     if offload {
         args.push("--offload-to-cpu".to_owned());
     }
@@ -110,16 +118,22 @@ pub fn sampling_method(model: &Path) -> &'static str {
     }
 }
 
-/// Passos e CFG que o arquivo aguenta. O Z-Image Turbo foi destilado em 8 passos com CFG 1.
+/// Passos e CFG que o arquivo aguenta.
+///
+/// O Z-Image Turbo foi destilado em 8 passos com CFG 1. O SDXL Turbo, em 4 passos com CFG 1;
+/// CFG alto estoura o latente e o PNG sai branco.
 #[must_use]
 pub fn image_schedule(model: &Path, steps: i64, cfg: f64) -> (i64, f64) {
-    let turbo = is_z_image(model)
-        && model
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.to_ascii_lowercase().contains("turbo"));
-    if turbo {
+    let name = model
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let turbo = name.contains("turbo");
+    if is_z_image(model) && turbo {
         (steps.clamp(1, 8), 1.0)
+    } else if turbo && name.contains("sdxl") {
+        (steps.clamp(1, 4), 1.0)
     } else {
         (steps, cfg)
     }
@@ -232,8 +246,14 @@ fn parts_for(path: &Path) -> ModelParts {
         shared::borrow_missing(path, &mut parts);
         return parts;
     }
-    if path.is_dir() && !has_unet(path) && (has_transformer(path) || has_index(path)) {
-        return components_in(path);
+    if path.is_dir() && (has_unet(path) || has_transformer(path) || has_index(path)) {
+        let mut parts = components_in(path);
+        if parts.diffusion.is_none() {
+            parts.diffusion = weight_named(path, "unet", "diffusion_pytorch_model");
+        }
+        if parts.diffusion.is_some() {
+            return parts;
+        }
     }
     ModelParts {
         checkpoint: Some(path.to_path_buf()),
@@ -247,6 +267,7 @@ impl ModelParts {
             checkpoint: None,
             diffusion: None,
             clip_l: None,
+            clip_g: None,
             t5xxl: None,
             llm: None,
             tokenizer: None,
@@ -366,6 +387,8 @@ fn place_first(class_name: Option<&str>, file: Option<PathBuf>, parts: &mut Mode
 fn place_second(class_name: Option<&str>, file: Option<PathBuf>, parts: &mut ModelParts) {
     if class_name.is_some_and(is_llm) {
         parts.llm = file;
+    } else if class_name.is_some_and(is_clip) {
+        parts.clip_g = file;
     } else if class_name.is_none_or(is_t5) {
         parts.t5xxl = file;
     }
@@ -425,7 +448,11 @@ fn component_weight(dir: &Path) -> Option<PathBuf> {
         if name.ends_with(".safetensors.index.json") {
             index = Some(entry.path());
         } else if name.ends_with(".safetensors") && !name.contains("-of-") {
-            single = Some(entry.path());
+            let exact =
+                name == "model.safetensors" || name == "diffusion_pytorch_model.safetensors";
+            if exact || single.is_none() {
+                single = Some(entry.path());
+            }
         }
     }
     index.or(single)

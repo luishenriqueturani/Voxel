@@ -39,6 +39,7 @@ pub fn prepare(model: &Path, cancel: &AtomicBool) -> Result<(), String> {
     if !model.is_dir() {
         return Ok(());
     }
+    crate::moss_llm::align(model)?;
     for folder in ["transformer", "unet"] {
         let dir = model.join(folder);
         if dir.is_dir() {
